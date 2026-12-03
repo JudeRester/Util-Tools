@@ -1,7 +1,7 @@
 """
 core/edge_widget.py
 화면 가장자리 플로팅 Edge Handle 및 Expandable Quick Widget 관리 모듈.
-- pywebview 6.2.x 단일 창 생명주기 관리 (20x120 핸들 ↔ 380x620 확장 위젯)
+- pywebview 6.2.x 단일 창 생명주기 관리 (4종 핸들 프리셋: 기본 HUD 30x102 / 슬림 아이콘 24x82 / 미니 링 18x64 / 스틱 바 12x68 ↔ 380x620 확장 위젯)
 - FixPoint(N/S | E/W) 기반 화면 경계 초과 방지 양방향 리사이징
 - window.events.moved 수신 및 150ms debounce settle 기반 nearest-edge 스냅
 - FullscreenGuard 연동을 통한 전체화면 애플리케이션 실행 시 SW_SHOWNOACTIVATE 비탈취 복원
@@ -23,9 +23,10 @@ from core.paths import DATA_DIR, WIDGET_CONFIG_PATH
 logger = logging.getLogger("UtilTools.EdgeWidget")
 
 HANDLE_PRESETS = {
-    "slim": {"width": 12, "height": 70, "label": "슬림 (12×70)"},
-    "default": {"width": 20, "height": 120, "label": "기본 (20×120)"},
-    "compact": {"width": 8, "height": 50, "label": "컴팩트 (8×50)"}
+    "default": {"width": 30, "height": 102, "label": "기본 HUD (30×102)", "mode": "hud"},
+    "slim": {"width": 24, "height": 82, "label": "슬림 아이콘 (24×82)", "mode": "icon"},
+    "compact": {"width": 18, "height": 64, "label": "미니 링 (18×64)", "mode": "ring"},
+    "stick": {"width": 12, "height": 68, "label": "스틱 바 (12×68)", "mode": "stick"},
 }
 
 DEFAULT_HANDLE_PRESET = "slim"
@@ -465,25 +466,30 @@ class EdgeWidgetManager:
         user32 = ctypes.windll.user32
 
         was_expanded = False
+        notify_state: Optional[str] = None
         with self._lock:
             if suppressed:
                 if self.state == WidgetState.EXPANDED:
                     was_expanded = True
-                    # 확장된 상태면 축소
                     monitor = self._get_current_monitor()
                     if monitor and self.window:
                         anchor = self._get_anchored_fixpoint(monitor)
                         self.window.resize(self.handle_width, self.handle_height, fix_point=anchor)
                 self.state = WidgetState.SUPPRESSED
+                notify_state = WidgetState.SUPPRESSED
                 if self._hwnd:
                     user32.ShowWindow(self._hwnd, SW_HIDE)
                 logger.info("Widget suppressed due to fullscreen application")
             else:
                 if self.state == WidgetState.SUPPRESSED:
                     self.state = WidgetState.COLLAPSED
+                    notify_state = WidgetState.COLLAPSED
                     if self._hwnd:
                         user32.ShowWindow(self._hwnd, SW_SHOWNOACTIVATE)
                     logger.info("Widget restored with SW_SHOWNOACTIVATE")
+
+        if notify_state is not None:
+            self._notify_client_state(notify_state)
 
         if was_expanded:
             try:

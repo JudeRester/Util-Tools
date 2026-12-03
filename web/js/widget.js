@@ -11,6 +11,7 @@
     'use strict';
 
     // State
+    let widgetState = 'COLLAPSED';
     let isPinned = false;
     let isModalOpen = false;
     let isStockDragging = false;
@@ -19,10 +20,18 @@
     let dragOccurred = false;
     let pointerDownPos = { x: 0, y: 0 };
     let sysMetricInterval = null;
+    let warmupTimer = null;
+    const RING_CIRCUMFERENCE = 62.83185;
 
     // DOM Elements
     const body = document.body;
     const edgeHandle = document.getElementById('edge-handle');
+    const handleCpuArc = document.getElementById('handle-cpu-arc');
+    const handleRamArc = document.getElementById('handle-ram-arc');
+    const handleCpuNum = document.getElementById('handle-cpu-num');
+    const handleRamNum = document.getElementById('handle-ram-num');
+    const handleCpuStick = document.getElementById('handle-cpu-stick');
+    const handleRamStick = document.getElementById('handle-ram-stick');
     const widgetPanel = document.getElementById('widget-panel');
     const btnSizeMenu = document.getElementById('btn-size-menu');
     const sizeMenuDropdown = document.getElementById('size-menu-dropdown');
@@ -56,13 +65,18 @@
 
     window.onWidgetStateChanged = function (state) {
         if (state === 'EXPANDED') {
+            widgetState = 'EXPANDED';
             body.classList.remove('state-collapsed');
             body.classList.add('state-expanded');
             onExpanded();
         } else if (state === 'COLLAPSED') {
+            widgetState = 'COLLAPSED';
             body.classList.remove('state-expanded');
             body.classList.add('state-collapsed');
             onCollapsed();
+        } else if (state === 'SUPPRESSED') {
+            widgetState = 'SUPPRESSED';
+            syncMetricPolling();
         }
     };
 
@@ -319,6 +333,7 @@
             if (targetTab === 'launch') loadQuickLaunchItems();
             if (targetTab === 'system') updateSystemMetrics();
             if (targetTab === 'stock') loadStockDashboard();
+            syncMetricPolling();
         });
     });
 
@@ -410,12 +425,84 @@
     // 7. Tab Content: System Metrics
     // =========================================================================
 
+    function getMetricColor(kind, pct) {
+        if (pct >= 85) return '#ef4444';
+        if (pct >= 65) return '#f59e0b';
+        return kind === 'cpu' ? '#818cf8' : '#2dd4bf';
+    }
+
+    function updateHandleMetrics(cpuPct, ramPct) {
+        const cpu = Math.round(Math.max(0, Math.min(100, Number(cpuPct) || 0)));
+        const ram = Math.round(Math.max(0, Math.min(100, Number(ramPct) || 0)));
+        const cpuColor = getMetricColor('cpu', cpu);
+        const ramColor = getMetricColor('ram', ram);
+
+        if (handleCpuArc) {
+            handleCpuArc.style.strokeDasharray = `${((cpu / 100) * RING_CIRCUMFERENCE).toFixed(2)} ${RING_CIRCUMFERENCE}`;
+            handleCpuArc.style.stroke = cpuColor;
+        }
+        if (handleRamArc) {
+            handleRamArc.style.strokeDasharray = `${((ram / 100) * RING_CIRCUMFERENCE).toFixed(2)} ${RING_CIRCUMFERENCE}`;
+            handleRamArc.style.stroke = ramColor;
+        }
+        if (handleCpuNum) {
+            handleCpuNum.textContent = String(cpu);
+            handleCpuNum.classList.toggle('is-triple', cpu >= 100);
+        }
+        if (handleRamNum) {
+            handleRamNum.textContent = String(ram);
+            handleRamNum.classList.toggle('is-triple', ram >= 100);
+        }
+        if (handleCpuStick) {
+            handleCpuStick.style.height = `${cpu}%`;
+            handleCpuStick.style.backgroundColor = cpuColor;
+        }
+        if (handleRamStick) {
+            handleRamStick.style.height = `${ram}%`;
+            handleRamStick.style.backgroundColor = ramColor;
+        }
+        if (edgeHandle) {
+            edgeHandle.title = `CPU ${cpu}% · RAM ${ram}% (마우스 오버 시 확장 / 드래그하여 이동)`;
+        }
+    }
+
+    window.updateHandleMetrics = updateHandleMetrics;
+
+    function isSystemTabActive() {
+        const sysTab = document.getElementById('wtab-system');
+        return !!(sysTab && sysTab.classList.contains('active'));
+    }
+
+    function syncMetricPolling() {
+        const shouldPoll = (widgetState === 'COLLAPSED') || (widgetState === 'EXPANDED' && isSystemTabActive());
+        if (shouldPoll && !sysMetricInterval) {
+            sysMetricInterval = setInterval(updateSystemMetrics, 2000);
+        } else if (!shouldPoll && sysMetricInterval) {
+            clearInterval(sysMetricInterval);
+            sysMetricInterval = null;
+        }
+    }
+
+    function warmupMetricPolling() {
+        if (widgetState === 'SUPPRESSED') return;
+        updateSystemMetrics();
+        if (warmupTimer) clearTimeout(warmupTimer);
+        warmupTimer = setTimeout(() => {
+            warmupTimer = null;
+            if (widgetState !== 'SUPPRESSED') {
+                updateSystemMetrics();
+            }
+        }, 350);
+    }
+
     async function updateSystemMetrics() {
         if (!window.eel || !window.eel.get_system_metrics) return;
         try {
             const res = await window.eel.get_system_metrics()();
             if (res && res.status === 'success' && res.data) {
                 const d = res.data;
+                const cpu = Math.round(d.cpu_percent || 0);
+                const mem = Math.round(d.memory_percent || 0);
                 const cpuVal = document.getElementById('metric-cpu-val');
                 const cpuBar = document.getElementById('metric-cpu-bar');
                 const memVal = document.getElementById('metric-mem-val');
@@ -423,18 +510,17 @@
                 const powerVal = document.getElementById('metric-power-val');
 
                 if (cpuVal && cpuBar) {
-                    const cpu = Math.round(d.cpu_percent || 0);
                     cpuVal.textContent = `${cpu}%`;
                     cpuBar.style.width = `${cpu}%`;
                 }
                 if (memVal && memBar) {
-                    const mem = Math.round(d.memory_percent || 0);
                     memVal.textContent = `${mem}%`;
                     memBar.style.width = `${mem}%`;
                 }
                 if (powerVal) {
                     powerVal.textContent = d.power_status || '정상 (AC 전원)';
                 }
+                updateHandleMetrics(cpu, mem);
             }
         } catch (e) {
             console.error('Failed to get system metrics:', e);
@@ -448,21 +534,12 @@
         if (stockTab && stockTab.classList.contains('active')) {
             loadStockDashboard();
         }
-        if (!sysMetricInterval) {
-            sysMetricInterval = setInterval(() => {
-                const sysTab = document.getElementById('wtab-system');
-                if (sysTab && sysTab.classList.contains('active')) {
-                    updateSystemMetrics();
-                }
-            }, 2000);
-        }
+        syncMetricPolling();
     }
 
     function onCollapsed() {
-        if (sysMetricInterval) {
-            clearInterval(sysMetricInterval);
-            sysMetricInterval = null;
-        }
+        updateSystemMetrics();
+        syncMetricPolling();
     }
 
     if (btnRefreshSys) {
@@ -1667,13 +1744,20 @@
     document.addEventListener('DOMContentLoaded', () => {
         initMemo();
         initStockUI();
-        // pywebview ready 대기
+        warmupMetricPolling();
+        syncMetricPolling();
+
         window.addEventListener('pywebviewready', async () => {
             if (window.pywebview && window.pywebview.api) {
                 try {
                     const info = await window.pywebview.api.get_state();
                     if (info && info.edge) {
                         window.onEdgeChanged(info.edge);
+                    }
+                    if (info && info.state && info.state !== widgetState) {
+                        window.onWidgetStateChanged(info.state);
+                    } else {
+                        syncMetricPolling();
                     }
                     if (window.pywebview.api.get_handle_size) {
                         const curSize = await window.pywebview.api.get_handle_size();
