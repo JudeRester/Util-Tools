@@ -10,10 +10,44 @@
     <script type="text/javascript" src="/eel.js"></script>
 </head>
 <body class="edge-right state-collapsed">
-    <!-- 1. 초슬림 엣지 핸들 (20px x 120px) -->
+    <!-- 1. 엣지 핸들 (실시간 CPU/RAM 게이지) -->
     <div id="edge-handle" class="edge-handle pywebview-drag-region" title="마우스 오버 시 확장 / 드래그하여 이동">
-        <div class="handle-pill">
-            <span class="handle-grip"></span>
+        <div class="handle-rings">
+            <span class="hm-label hm-label-cpu">CPU</span>
+            <div class="hm-gauge">
+                <svg class="hm-ring-svg" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle class="hm-ring-track" cx="12" cy="12" r="10" />
+                    <circle id="handle-cpu-arc" class="hm-ring-arc" cx="12" cy="12" r="10" />
+                </svg>
+                <div class="hm-gauge-center">
+                    <span id="handle-cpu-num" class="hm-num">--</span>
+                    <svg class="hm-icon" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                        <rect x="3.5" y="3.5" width="5" height="5" rx="0.8" stroke="currentColor" stroke-width="1.15" />
+                        <path d="M5 1.5v2M7 1.5v2M5 8.5v2M7 8.5v2M1.5 5h2M1.5 7h2M8.5 5h2M8.5 7h2" stroke="currentColor" stroke-width="1.05" stroke-linecap="round" />
+                    </svg>
+                </div>
+            </div>
+            <div class="hm-grip-dots"><span></span><span></span><span></span></div>
+            <span class="hm-grip-bar"></span>
+            <div class="hm-gauge">
+                <svg class="hm-ring-svg" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle class="hm-ring-track" cx="12" cy="12" r="10" />
+                    <circle id="handle-ram-arc" class="hm-ring-arc" cx="12" cy="12" r="10" />
+                </svg>
+                <div class="hm-gauge-center">
+                    <span id="handle-ram-num" class="hm-num">--</span>
+                    <svg class="hm-icon" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                        <rect x="2" y="3.5" width="8" height="5" rx="0.8" stroke="currentColor" stroke-width="1.15" />
+                        <path d="M4.5 5.2v1.6M7.5 5.2v1.6M3.5 8.5v1.6M6 8.5v1.6M8.5 8.5v1.6" stroke="currentColor" stroke-width="1.05" stroke-linecap="round" />
+                    </svg>
+                </div>
+            </div>
+            <span class="hm-label hm-label-ram">RAM</span>
+        </div>
+        <div class="handle-sticks">
+            <div class="hm-stick-track"><div id="handle-cpu-stick" class="hm-stick-fill"></div></div>
+            <span class="hm-grip-bar"></span>
+            <div class="hm-stick-track"><div id="handle-ram-stick" class="hm-stick-fill"></div></div>
         </div>
     </div>
 
@@ -30,19 +64,24 @@
                     <button id="btn-size-menu" class="ctrl-btn" title="핸들 크기 조절">📏</button>
                     <div id="size-menu-dropdown" class="size-dropdown">
                         <div class="size-dropdown-header">핸들 크기 설정</div>
-                        <button class="size-opt-btn active" data-size="slim">
-                            <span class="size-name">슬림 (추천)</span>
-                            <span class="size-dim">12 × 70px</span>
+                        <button class="size-opt-btn" data-size="default">
+                            <span class="size-name">기본 HUD</span>
+                            <span class="size-dim">30 × 102px</span>
                             <span class="size-check">✓</span>
                         </button>
-                        <button class="size-opt-btn" data-size="default">
-                            <span class="size-name">기본</span>
-                            <span class="size-dim">20 × 120px</span>
+                        <button class="size-opt-btn active" data-size="slim">
+                            <span class="size-name">슬림 아이콘</span>
+                            <span class="size-dim">24 × 82px</span>
                             <span class="size-check">✓</span>
                         </button>
                         <button class="size-opt-btn" data-size="compact">
-                            <span class="size-name">컴팩트</span>
-                            <span class="size-dim">8 × 50px</span>
+                            <span class="size-name">미니 링</span>
+                            <span class="size-dim">18 × 64px</span>
+                            <span class="size-check">✓</span>
+                        </button>
+                        <button class="size-opt-btn" data-size="stick">
+                            <span class="size-name">스틱 바</span>
+                            <span class="size-dim">12 × 68px</span>
                             <span class="size-check">✓</span>
                         </button>
                     </div>

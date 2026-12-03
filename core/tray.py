@@ -30,6 +30,20 @@ def get_tray_instance():
     return _tray_instance
 
 
+def build_handle_size_menu_items(make_action, is_checked):
+    """HANDLE_PRESETS 순서에 맞춰 핸들 크기 선택 메뉴 항목 생성"""
+    from core.edge_widget import HANDLE_PRESETS
+    return tuple(
+        pystray.MenuItem(
+            preset["label"],
+            make_action(key),
+            checked=is_checked(key),
+            radio=True,
+        )
+        for key, preset in HANDLE_PRESETS.items()
+    )
+
+
 class TrayManager:
     def __init__(self, base_dir=None, start_options=None, on_exit=None, edge_manager=None):
         global _tray_instance
@@ -142,11 +156,7 @@ class TrayManager:
                 return bool(mgr and mgr.config.handle_size == key)
             return _checked
 
-        size_menu = pystray.Menu(
-            pystray.MenuItem("슬림 (12×70) [추천]", _make_size_action("slim"), checked=_is_size_checked("slim"), radio=True),
-            pystray.MenuItem("기본 (20×120)", _make_size_action("default"), checked=_is_size_checked("default"), radio=True),
-            pystray.MenuItem("컴팩트 (8×50)", _make_size_action("compact"), checked=_is_size_checked("compact"), radio=True),
-        )
+        size_menu = pystray.Menu(*build_handle_size_menu_items(_make_size_action, _is_size_checked))
 
         menu = pystray.Menu(
             pystray.MenuItem("🛠️ 도구 모음 열기", self.on_tray_show, default=True),

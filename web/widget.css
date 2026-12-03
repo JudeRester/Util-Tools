@@ -32,36 +32,38 @@ body {
 }
 
 /* ==========================================================================
-   1. Edge Handle Mode (Dynamic Presets: slim, default, compact)
+   1. Edge Handle Mode (Dynamic Presets: default, slim, compact, stick)
    ========================================================================== */
 
 body[data-handle-size="default"] {
-    --handle-width: 20px;
-    --handle-height: 120px;
-    --grip-width: 3px;
-    --grip-height: 36px;
-    --handle-radius: 0px;
+    --handle-width: 30px;
+    --handle-height: 102px;
+    --ring-size: 24px;
+    --ring-stroke: 2.2;
 }
 
 body[data-handle-size="slim"], body:not([data-handle-size]) {
-    --handle-width: 12px;
-    --handle-height: 70px;
-    --grip-width: 2px;
-    --grip-height: 24px;
-    --handle-radius: 0px;
+    --handle-width: 24px;
+    --handle-height: 82px;
+    --ring-size: 18px;
+    --ring-stroke: 2.9;
 }
 
 body[data-handle-size="compact"] {
-    --handle-width: 8px;
-    --handle-height: 50px;
-    --grip-width: 2px;
-    --grip-height: 16px;
-    --handle-radius: 0px;
+    --handle-width: 18px;
+    --handle-height: 64px;
+    --ring-size: 13px;
+    --ring-stroke: 3.8;
+}
+
+body[data-handle-size="stick"] {
+    --handle-width: 12px;
+    --handle-height: 68px;
 }
 
 .edge-handle {
-    width: var(--handle-width, 12px);
-    height: var(--handle-height, 70px);
+    width: var(--handle-width, 24px);
+    height: var(--handle-height, 82px);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -72,9 +74,13 @@ body[data-handle-size="compact"] {
     transition: background 0.15s ease, border-color 0.15s ease;
 }
 
+.edge-handle * {
+    pointer-events: none;
+}
+
 .edge-handle:hover {
-    background: rgba(99, 102, 241, 0.9);
-    border-color: rgba(255, 255, 255, 0.4);
+    background: #2a2a40;
+    border-color: rgba(129, 140, 248, 0.65);
 }
 
 .edge-right .edge-handle {
@@ -87,23 +93,202 @@ body[data-handle-size="compact"] {
     border-left: none;
 }
 
-.handle-pill {
+.handle-rings {
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
     width: 100%;
     height: 100%;
+    gap: 4px;
+    padding: 6px 0;
 }
 
-.handle-grip {
-    width: var(--grip-width, 2px);
-    height: var(--grip-height, 24px);
-    background: rgba(255, 255, 255, 0.45);
+.handle-sticks {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    gap: 5px;
+    padding: 5px 0;
+}
+
+.hm-label {
+    display: none;
+    font-size: 7.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    line-height: 1;
+}
+
+.hm-gauge {
+    position: relative;
+    width: var(--ring-size);
+    height: var(--ring-size);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.hm-ring-svg {
+    width: var(--ring-size);
+    height: var(--ring-size);
+    display: block;
+    transform: rotate(-90deg);
+}
+
+.hm-ring-track {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.13);
+    stroke-width: var(--ring-stroke);
+}
+
+.hm-ring-arc {
+    fill: none;
+    stroke: #818cf8;
+    stroke-width: var(--ring-stroke);
+    stroke-linecap: round;
+    stroke-dasharray: 0 62.83185;
+    transition: stroke-dasharray 0.35s ease, stroke 0.25s ease;
+}
+
+#handle-ram-arc {
+    stroke: #2dd4bf;
+}
+
+.hm-gauge-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.hm-num {
+    display: none;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-main);
+}
+
+.hm-num.is-triple {
+    font-size: 8.5px;
+}
+
+.hm-icon {
+    display: none;
+    width: 9px;
+    height: 9px;
+    color: #cbd5e1;
+}
+
+.hm-grip-dots {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 2.5px;
+    flex-shrink: 0;
+}
+
+.hm-grip-dots span {
+    width: 2.5px;
+    height: 2.5px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.38);
+    transition: background 0.15s ease;
+}
+
+.hm-grip-bar {
+    display: none;
+    width: 8px;
+    height: 2px;
+    border-radius: 1px;
+    background: rgba(255, 255, 255, 0.38);
+    flex-shrink: 0;
+    transition: background 0.15s ease;
+}
+
+.edge-handle:hover .hm-grip-dots span,
+.edge-handle:hover .hm-grip-bar {
+    background: rgba(255, 255, 255, 0.72);
+}
+
+.hm-stick-track {
+    width: 4px;
+    height: 20px;
     border-radius: 2px;
+    background: rgba(255, 255, 255, 0.14);
+    overflow: hidden;
+    display: flex;
+    align-items: flex-end;
+    flex-shrink: 0;
 }
 
-.edge-handle:hover .handle-grip {
-    background: #ffffff;
+.hm-stick-fill {
+    width: 100%;
+    height: 0%;
+    border-radius: 2px;
+    transition: height 0.35s ease, background-color 0.25s ease;
+}
+
+#handle-cpu-stick {
+    background-color: #818cf8;
+}
+
+#handle-ram-stick {
+    background-color: #2dd4bf;
+}
+
+body[data-handle-size="default"] .hm-label,
+body[data-handle-size="default"] .hm-num {
+    display: block;
+}
+
+body[data-handle-size="default"] .hm-grip-dots {
+    display: flex;
+}
+
+body[data-handle-size="slim"] .handle-rings,
+body:not([data-handle-size]) .handle-rings {
+    gap: 6px;
+}
+
+body[data-handle-size="slim"] .hm-icon,
+body:not([data-handle-size]) .hm-icon {
+    display: block;
+}
+
+body[data-handle-size="slim"] .hm-grip-dots,
+body:not([data-handle-size]) .hm-grip-dots {
+    display: flex;
+}
+
+body[data-handle-size="compact"] .handle-rings {
+    gap: 5px;
+}
+
+body[data-handle-size="compact"] .handle-rings .hm-grip-bar {
+    display: block;
+}
+
+body[data-handle-size="stick"] .handle-rings {
+    display: none;
+}
+
+body[data-handle-size="stick"] .handle-sticks {
+    display: flex;
+}
+
+body[data-handle-size="stick"] .handle-sticks .hm-grip-bar {
+    display: block;
+    width: 6px;
 }
 
 /* ==========================================================================
@@ -207,7 +392,7 @@ body.state-expanded .widget-panel {
     position: absolute;
     top: calc(100% + 4px);
     right: 0;
-    width: 175px;
+    width: 196px;
     background: var(--bg-surface);
     border: 1px solid var(--border-color);
     border-radius: 8px;
@@ -259,12 +444,14 @@ body.state-expanded .widget-panel {
 
 .size-opt-btn .size-name {
     flex: 1;
+    white-space: nowrap;
 }
 
 .size-opt-btn .size-dim {
     font-size: 10px;
     color: var(--text-muted);
     margin-right: 6px;
+    white-space: nowrap;
 }
 
 .size-opt-btn .size-check {
