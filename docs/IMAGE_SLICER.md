@@ -23,7 +23,7 @@ flowchart TD
         Mode5["여백 자동 감지 (Margin Trim)"]
     end
 
-    subgraph PillowBackend ["3. Python Pillow 절단 엔진 (services/image_slicer_service.py)"]
+    subgraph PillowBackend ["3. Python Pillow 절단 엔진 (services/image_service.py)"]
         Crop["Pillow 무손실 크롭 (crop, RGBA/RGB 자동 판별)"]
         Naming["순번 기반 파일 명명 ({filename}_{index}.png)"]
         Zip["in-memory ZIP 압축 패킹 (Deflated 스트리밍)"]
@@ -62,11 +62,13 @@ flowchart TD
 
 ---
 
-## 4. 🛠️ 백엔드 서비스 API 명세 (`services/image_slicer_service.py`)
+## 4. 🛠️ 백엔드 서비스 API 명세 (`services/image_service.py`)
 
 | 함수 시그니처 | 주요 파라미터 | 반환값 (`dict`) | 설명 |
 | :--- | :--- | :--- | :--- |
-| `slice_image_boxes(image_data, boxes, format='png')` | `image_data` (Base64/path), `boxes` (list of `{x,y,w,h}`) | `{"status": "success", "slices": [...]}` | 좌표 목록에 따른 이미지 무손실 분할 |
-| `export_slices_zip(image_data, boxes, filename_prefix)` | `image_data`, `boxes`, `filename_prefix` | `{"status": "success", "zip_bytes": ...}` | 분할된 이미지들을 ZIP 압축 파일로 일괄 반환 |
-| `export_slices_to_folder(image_data, boxes, target_folder)` | `image_data`, `boxes`, `target_folder` | `{"status": "success", "saved_files": [...]}` | 로컬 하드디스크 폴더에 분할 파일 직접 일괄 저장 |
-| `detect_smart_margins(image_data, tolerance=10)` | `image_data`, `tolerance` (int) | `{"status": "success", "bbox": [x, y, w, h]}` | 외곽 공백 자동 감지 후 최적 경계선 반환 |
+| `pick_image_file()` | 없음 | `{"status": "success", "file_path": ..., "data_url": ..., "width": W, "height": H}` | OS 파일 선택 대화상자로 이미지 선택 및 로드 |
+| `pick_output_folder()` | 없음 | `{"status": "success", "folder_path": str}` | 저장 대상 로컬 폴더 선택 대화상자 호출 |
+| `load_image_from_path(file_path)` | `file_path` (str) | `{"status": "success", "file_name": ..., "width": W, "height": H, ...}` | 로컬 경로의 이미지를 읽어 Base64 및 메타데이터 반환 |
+| `detect_image_gaps(image_data_base64, min_gap_height=15, variance_threshold=3.0)` | `image_data_base64`, `min_gap_height` (int), `variance_threshold` (float) | `{"status": "success", "cut_lines_y": [...], "count": N, "image_height": H}` | 수평 단색 여백 영역 자동 감지 및 추천 Y 절단선 반환 |
+| `slice_and_save_to_folder(image_data_base64, slice_boxes, folder_path='', prefix='slice', output_format='png', quality=95)` | `image_data_base64`, `slice_boxes` (`[[x,y,w,h], ...]`), `folder_path`, `prefix`, `output_format`, `quality` | `{"status": "success", "count": N, "folder_path": str, "files": [...]}` | 지정 좌표대로 무손실 크롭하여 대상 폴더에 일괄 저장 |
+| `slice_and_export_zip(image_data_base64, slice_boxes, default_zip_name='slices.zip', prefix='slice', output_format='png', quality=95)` | `image_data_base64`, `slice_boxes`, `default_zip_name`, `prefix`, `output_format`, `quality` | `{"status": "success", "count": N, "zip_path": str, "file_name": str}` | 분할된 이미지를 메모리에서 크롭해 단일 ZIP 파일로 저장 |

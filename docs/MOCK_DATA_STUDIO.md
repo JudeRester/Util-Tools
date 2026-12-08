@@ -73,11 +73,12 @@ flowchart TD
 
 | 함수 시그니처 | 주요 파라미터 | 반환값 (`dict`) | 설명 |
 | :--- | :--- | :--- | :--- |
-| `generate_mock_preview(schema, count=20)` | `schema` (list of col defs), `count` (int) | `{"status": "success", "rows": [...]}` | UI 표시용 샘플 데이터 생성 |
-| `export_mock_data_file(schema, count, file_type, file_path)` | `schema`, `count`, `file_type` ('xlsx'/'csv'), `file_path` | `{"status": "success", "file_path": str}` | 지정된 경로로 엑셀/CSV 생성 및 저장 |
-| `get_mock_templates()` | 없음 | `{"status": "success", "templates": [...]}` | SQLite `mock_templates`에 저장된 양식 목록 조회 |
-| `save_mock_template(title, description, schema_json)` | `title`, `description`, `schema_json` | `{"status": "success", "id": str}` | 사용자 정의 모의 데이터 양식 신규/수정 저장 |
-| `delete_mock_template(template_id)` | `template_id` (str) | `{"status": "success"}` | 모의 데이터 양식 삭제 |
+| `preview_mock_data(schema, count=10)` | `schema` (list of col defs), `count` (int) | `{"status": "success", "headers": [...], "rows": [...], "total_count": N}` | UI 표시용 샘플 데이터 행 생성 |
+| `save_mock_data_excel_dialog(schema, count=100, default_filename='mock_data.xlsx')` | `schema`, `count`, `default_filename` (str) | `{"status": "success", "file_path": str, "row_count": N, "message": str}` | 저장 대화상자로 지정된 경로에 `.xlsx` 엑셀 파일 생성 및 저장 |
+| `save_mock_data_csv_dialog(schema, count=100, default_filename='mock_data.csv')` | `schema`, `count`, `default_filename` (str) | `{"status": "success", "file_path": str, "row_count": N, "message": str}` | 저장 대화상자로 지정된 경로에 UTF-8 BOM `.csv` 파일 생성 및 저장 |
+| `get_custom_mock_templates()` | 없음 | `{"status": "success", "templates": [...]}` | SQLite `mock_templates`에 저장된 사용자 커스텀 양식 목록 조회 |
+| `save_custom_mock_template(title, description, schema_list, template_id=None, icon='⭐')` | `title`, `description`, `schema_list`, `template_id`, `icon` | `{"status": "success", "template_id": str, "message": str}` | 사용자 정의 모의 데이터 양식 신규 저장 또는 수정 |
+| `delete_custom_mock_template(template_id)` | `template_id` (str) | `{"status": "success", "message": str}` | 저장된 커스텀 모의 데이터 양식 삭제 |
 
 ---
 

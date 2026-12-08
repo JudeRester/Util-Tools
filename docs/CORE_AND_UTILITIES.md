@@ -34,7 +34,7 @@ stateDiagram-v2
 - Windows 알림 영역(트레이)에 고해상도 다크 테마 아이콘(`utiltools.ico`) 상주.
 - **메뉴 구성**:
   - `🛠️ 도구 모음 열기 (기본값 / 더블클릭)`
-  - `📏 핸들 크기` 서브메뉴 (`슬림 (12×70) [추천]`, `기본 (20×120)`, `컴팩트 (8×50)` 라디오 선택)
+  - `📏 핸들 크기` 서브메뉴 (`build_handle_size_menu_items`로 `HANDLE_PRESETS` 순서에 맞춰 동적 생성: `기본 HUD (30×102)`, `슬림 아이콘 (24×82)`, `미니 링 (18×64)`, `스틱 바 (12×68)` 라디오 선택)
   - `🚪 완전히 종료`
 
 ### 1-3. 웹 UI 기반 백엔드 프로세스 제어 및 즉시 재시작(Hot Reload) (`services/system_service.py`)
@@ -157,7 +157,7 @@ stateDiagram-v2
 
 ```mermaid
 stateDiagram-v2
-    [*] --> COLLAPSED : 창 생성 (12×70 플러시 탭)
+    [*] --> COLLAPSED : 창 생성 (기본값 24×82 슬림 아이콘, CPU/RAM 2초 폴링)
     
     COLLAPSED --> EXPANDING : 250ms Hover Dwell 만료 / 클릭
     EXPANDING --> EXPANDED : FixPoint 동적 앵커 확장 (380×620)
@@ -166,11 +166,11 @@ stateDiagram-v2
     EXPANDED --> PINNED : 📌 고정 버튼 클릭
     PINNED --> EXPANDED : 📌 고정 해제
     
-    COLLAPSED --> SUPPRESSED : FullscreenGuard 전체화면 감지
-    EXPANDED --> SUPPRESSED : FullscreenGuard 전체화면 감지
-    PINNED --> SUPPRESSED : FullscreenGuard 전체화면 감지
+    COLLAPSED --> SUPPRESSED : FullscreenGuard 전체화면 감지 (폴링 중단)
+    EXPANDED --> SUPPRESSED : FullscreenGuard 전체화면 감지 (축소 및 폴링 중단)
+    PINNED --> SUPPRESSED : FullscreenGuard 전체화면 감지 (폴링 중단)
     
-    SUPPRESSED --> COLLAPSED : 전체화면 종료 (SW_SHOWNOACTIVATE 비탈취 복원)
+    SUPPRESSED --> COLLAPSED : 전체화면 종료 (SW_SHOWNOACTIVATE 비탈취 복원, 폴링 재개)
 ```
 
 ### 8-1. pywebview 하이브리드 아키텍처 및 동적 리사이징 (`core/edge_widget.py`)
@@ -181,19 +181,23 @@ stateDiagram-v2
   - 수직 앵커: 화면 하단 작업영역 이탈 시 `FixPoint.SOUTH`(위쪽으로 확장), 여유 시 `FixPoint.NORTH`(아래쪽으로 확장).
   - `handle_anchor_y` 복원: 확장 후 축소 시 사용자가 배치한 원래 Y 좌표 위치로 복귀합니다.
 
-### 8-2. 플러시 엣지 탭 (Flush Edge Tab) & 3단계 크기 프리셋
+### 8-2. 플러시 엣지 탭, 실시간 CPU/RAM 게이지 & 4종 핸들 프리셋
 - **플러시 엣지 탭 디자인**:
-  - Windows WinForms WebView2의 데스크톱 투명화 한계를 해결하기 위해 `border-radius: 0`을 적용하여 윈도우 사각 캔버스를 100% 채우는 화면 가장자리 밀착형 직각 도크 탭 구조를 채택했습니다.
+  - Windows WinForms WebView2의 데스크톱 투명화 한계를 해결하기 위해 `border-radius: 0`을 적용하여 윈도우 사각 캔버스를 채우는 화면 가장자리 밀착형 직각 도크 탭 구조를 채택했습니다.
   - `background_color="#1e1e2d"` 설정을 통해 윈도우 기본 캔버스와 웹 UI 테마 배경색을 일치시켜 렌더링 간 색상 불일치 및 잔여물 노출을 제거했습니다.
-- **3단계 동적 크기 프리셋**:
-  | 프리셋 키 | 표시 명칭 | 규격 (폭 × 높이) | 특징 |
-  | :--- | :--- | :---: | :--- |
-  | `slim` | **슬림 (기본값)** | **12px × 70px** | 화면 가림 최소화 & 마우스 호버 편의성 균형 |
-  | `default` | **기본** | **20px × 120px** | 마우스 포인터 조준이 편안한 규격 |
-  | `compact` | **컴팩트** | **8px × 50px** | 모니터 베젤 수준의 극소형 규격 |
+- **4종 동적 핸들 프리셋 (`HANDLE_PRESETS`)**:
+  | 프리셋 키 | 표시 명칭 | 모드 (`mode`) | 규격 (폭 × 높이) | 게이지 및 시각 구성 |
+  | :--- | :--- | :---: | :---: | :--- |
+  | `default` | **기본 HUD** | `hud` | **30px × 102px** | `CPU`/`RAM` 라벨, 24px 원형 SVG 링 게이지 + 내부 백분율 숫자, 중앙 3점 그립 |
+  | `slim` | **슬림 아이콘 (기본값)** | `icon` | **24px × 82px** | 18px 원형 SVG 링 게이지 + 내부 CPU/RAM 아이콘, 중앙 3점 그립 |
+  | `compact` | **미니 링** | `ring` | **18px × 64px** | 13px 원형 SVG 링 게이지, 중앙 가로 그립 바 |
+  | `stick` | **스틱 바** | `stick` | **12px × 68px** | 4px × 20px 수직 스틱 바 2종(CPU/RAM), 중앙 6px 그립 바 |
+- **실시간 CPU/RAM 메트릭 렌더링 & 조건부 폴링 (`web/js/widget.js`)**:
+  - **임계치 색상 (`getMetricColor`)**: 정상 구간은 CPU `#818cf8`, RAM `#2dd4bf`로 표시하며, 65% 이상은 `#f59e0b`(주의), 85% 이상은 `#ef4444`(경고)로 전환합니다. 핸들 툴팁(`title`)에도 `CPU {n}% · RAM {n}%`를 실시간 반영합니다.
+  - **워밍업 및 2초 조건부 폴링 (`warmupMetricPolling`, `syncMetricPolling`)**: 초기 로드 시 즉시 1회 및 350ms 후 1회 측정해 초기값 공백을 줄이고, 위젯이 `COLLAPSED` 상태이거나 `EXPANDED` 상태에서 시스템 탭(`wtab-system`)이 활성화된 경우에만 2초 주기로 `eel.get_system_metrics()`를 호출합니다. 전체화면 억제(`SUPPRESSED`)나 다른 탭(빠른 실행, 메모, 주식) 열람 중에는 폴링을 중단합니다.
 - **2중 런타임 제어 & 영속화**:
-  - 위젯 헤더 우측의 `📏` 팝오버 메뉴 및 시스템 트레이 우클릭 `📏 핸들 크기` 서브메뉴에서 실시간으로 전환 가능합니다.
-  - 엣지 방향(`edge`), Y축 위치 비율(`offset_ratio`), 대상 모니터(`device_name`), 선택된 크기(`handle_size`)는 `data/widget_config.json`에 영구 저장됩니다.
+  - 위젯 헤더 우측의 `📏` 팝오버 메뉴 및 시스템 트레이 우클릭 `📏 핸들 크기` 서브메뉴(`core/tray.py` `build_handle_size_menu_items` 동적 생성)에서 실시간으로 전환할 수 있습니다.
+  - 엣지 방향(`edge`), Y축 위치 비율(`offset_ratio`), 대상 모니터(`device_name`), 활성화 여부(`enabled`), 선택된 크기(`handle_size`)는 `data/widget_config.json`에 저장되며, 유효하지 않은 프리셋 키가 기록된 경우 기본값 `slim`으로 안전 폴백합니다.
 
 ### 8-3. 상호작용 제어 및 제스처 중재 (`web/js/widget.js`)
 - **250ms Hover Dwell**: 마우스가 핸들에 진입했을 때 250ms 동안 머무를 경우에만 확장을 개시하여 작업 중 스쳐 지나가는 마우스에 의한 의도치 않은 팝업을 방어합니다.
@@ -204,7 +208,7 @@ stateDiagram-v2
 ### 8-4. FullscreenGuard 전체화면 감지 및 No-Activate 복원 (`core/fullscreen_guard.py`)
 - **Win32 SetWinEventHook 전용 스레드**: 전용 메시지 펌프(`GetMessage`) 루프에서 `EVENT_SYSTEM_FOREGROUND` 이벤트를 실시간 감지합니다.
 - **500ms Fallback 폴링**: 이벤트 누락을 대비하여 500ms 주기 저빈도 타이머로 상태 일관성을 교차 검증합니다.
-- **다중 모니터 `_fullscreen_hwnd` 추적**: 포그라운드가 다른 모니터로 이동하더라도, 기존 모니터에 전체화면 앱(게임, 동영상)이 유지되고 있으면 위젯을 숨김(`SUPPRESSED`) 상태로 유지합니다.
+- **다중 모니터 `_fullscreen_hwnd` 추적 & 상태 전파**: 포그라운드가 다른 모니터로 이동하더라도, 기존 모니터에 전체화면 앱(게임, 동영상)이 유지되고 있으면 위젯을 숨김(`SUPPRESSED`) 상태로 유지하고 `_notify_client_state`를 통해 프론트엔드에 `SUPPRESSED`/`COLLAPSED` 전이를 통지해 불필요한 메트릭 폴링을 중단합니다.
 - **포커스 비탈취 복원 (`SW_SHOWNOACTIVATE`)**: 전체화면이 종료되어 위젯이 복원될 때 `user32.ShowWindow(hwnd, SW_SHOWNOACTIVATE)`를 사용하여 활성 창의 키보드/마우스 포커스를 가로채지 않고 비활성 상태로 조용히 화면에 복귀합니다.
 
 ### 8-5. 퀵 위젯 시스템 제어 및 비차단 인레이어 모달 (`web/widget.html`, `web/js/widget.js`)

@@ -431,10 +431,15 @@ erDiagram
 | `id` | `INTEGER` | `PRIMARY KEY` | Redmine 일감 번호 (#Issue ID) |
 | `project_id` | `INTEGER` | - | 소속 프로젝트 ID |
 | `project_name` | `TEXT` | - | 소속 프로젝트 명칭 |
+| `tracker_id` | `INTEGER` | - | 트래커 ID |
 | `tracker_name` | `TEXT` | - | 트래커 (결함, 기능, 지원 등) |
+| `status_id` | `INTEGER` | - | 상태 ID |
 | `status_name` | `TEXT` | - | 상태 (신규, 진행, 해결, 완료 등) |
+| `priority_id` | `INTEGER` | - | 우선순위 ID |
 | `priority_name`| `TEXT` | - | 우선순위 (낮음, 보통, 높음, 긴급 등) |
+| `author_id` | `INTEGER` | - | 등록자 ID |
 | `author_name` | `TEXT` | - | 등록자 이름 |
+| `assigned_to_id` | `INTEGER` | - | 담당자 ID |
 | `assigned_to_name`| `TEXT` | - | 담당자 이름 |
 | `subject` | `TEXT` | - | 일감 제목 |
 | `description` | `TEXT` | - | 일감 설명 본문 |
@@ -464,6 +469,7 @@ erDiagram
 | `text` | `TEXT` | - | 위키 본문 (Textile / Markdown) |
 | `updated_on` | `TEXT` | - | 최종 수정 일시 |
 | `created_on` | `TEXT` | - | 최초 작성 일시 |
+| `raw_json` | `TEXT` | - | Redmine API 원본 응답 JSON |
 
 > **인덱스**: `idx_redmine_wikis_project`, `idx_redmine_wikis_title`
 
@@ -640,7 +646,7 @@ erDiagram
 데이터베이스 외에 다음 설정 파일들은 독립된 JSON 파일로 관리되어 외부 연동 및 설정을 지원합니다:
 - **`calendar_config.json`**: 구글 캘린더 비공개 주소 및 iCal(ICS) 웹 구독 목록, 자동 갱신 주기
 - **`app_settings.json`**: 윈도우 창 크기, 콘솔 높이, 분할창 크기 등 사용자 인터페이스 영구 설정
-- **`data/widget_config.json`**: 엣지 핸들 위치(`edge`, `offset_ratio`), 핸들 크기(`handle_size`), 대상 모니터(`device_name`) 영속 설정
+- **`data/widget_config.json`**: 엣지 핸들 위치(`edge`, `offset_ratio`), 활성화 여부(`enabled`), 대상 모니터(`device_name`), 4종 핸들 프리셋(`handle_size`: `default` / `slim` / `compact` / `stick`, 기본 `slim`) 영속 설정
 - **`data/stock_config.json`**: Toss Open API 자격증명(`client_id`, `client_secret`), 연결 모드(`connection_mode`: `local` / `relay`), 개인 Relay 서버 접속 정보(`relay_url`, `relay_token`), 커스텀 그룹별 관심종목(`groups`, `active_group_id`, `watchlist`) 및 환율 캐시(`fx_cache`)
 - **`data/stock_master.json`**: Toss Open API에서 동기화한 국내/미국 상장 종목 유니버스 검색 캐시
 

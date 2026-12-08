@@ -21,14 +21,14 @@ sequenceDiagram
     participant DB as SQLite DB (data/app.db)
     
     User->>UI: [💾 백업 파일 선택] 클릭
-    UI->>Back: eel.inspect_backup_file_native()
+    UI->>Back: eel.pick_backup_file_and_get_summary()
     Note over Back: 브라우저 메모리 부담 최소화<br>Python Tkinter가 파일 경로 직접 획득
-    Back->>Back: 1MB 버퍼 단위로 메타데이터 및 카운트 검사
+    Back->>Back: 파일 스트림으로 메타데이터 및 모듈별 카운트 검사
     Back-->>UI: 모듈별 요약 정보 반환 (이메일 3,106건, 메모 15건 등)
     UI-->>User: 요약 배너 표시 & 모듈별 선택 체크박스 활성화
     
     User->>UI: [🔄 선택 복원 시작] (Merge 또는 Replace)
-    UI->>Back: eel.restore_backup_file_native(path, modules, mode)
+    UI->>Back: eel.restore_toolkit_from_file(file_path, selected_keys, mode)
     Note over Back,DB: 단일 트랜잭션 (with conn:)<br>executemany 일괄 복원
     Back->>DB: 3,106건 이메일 + 10개 모듈 원자적 배치 삽입
     DB-->>Back: 복원 완료

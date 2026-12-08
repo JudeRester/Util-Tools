@@ -80,7 +80,7 @@ pip install -r requirements.txt
 
 ### 3) 환경 설정 파일 초기화
 저장소의 기본 템플릿(`.example.json`)을 복사하여 로컬 설정 파일을 생성합니다 (자동으로 초기화되나 수동 확인 가능):
-- `app_settings.json`: AI 세션 연동 토글, 알림 옵션 등
+- `app_settings.json`: 마지막 활성 탭(`active_tab_id`), 콘솔 높이/접힘 상태, 캘린더·메모·JS 실행기 분할창 너비 등 UI 레이아웃 설정
 - `calendar_config.json`: 구글 캘린더 iCal 비공개 URL 연동 설정
 - `data/stock_config.json`: Toss Open API 자격증명 또는 개인 Relay 서버 URL/토큰, 그룹별 관심종목
 
@@ -125,11 +125,11 @@ pip install -r requirements.txt
 ### 5) 데스크톱 엣지 퀵 위젯, 주식/환율 스트리밍 & FullscreenGuard (pywebview 하이브리드)
 - **Eel-pywebview 병렬 브리지**: Eel 메인 창과 pywebview 위젯 창(`core/edge_widget.py`)이 동일한 백엔드 포트를 공유하여 24개 서비스의 RPC를 그대로 재사용합니다.
 - **플러시 엣지 도크 탭 (Flush Edge Tab)**: 윈도우 사각 캔버스를 100% 채우는 밀착형 직각 탭(`border-radius: 0`)과 `background_color="#1e1e2d"` 동기화로 모서리 잔여물 없이 렌더링됩니다.
-- **3단계 크기 프리셋**: `slim`(12×70, 기본값), `default`(20×120), `compact`(8×50) 지원 및 헤더 📏 메뉴 / 트레이 메뉴를 통한 런타임 실시간 리사이징.
+- **4종 핸들 프리셋 & 실시간 CPU/RAM 게이지**: `default`(기본 HUD 30×102), `slim`(슬림 아이콘 24×82, 기본값), `compact`(미니 링 18×64), `stick`(스틱 바 12×68) 4종을 헤더 `📏` 메뉴 및 트레이 `build_handle_size_menu_items` 동적 메뉴로 전환합니다. 축소 핸들 또는 확장 패널의 시스템 탭 활성 시에만 2초 주기로 `eel.get_system_metrics()`를 폴링해 원형/스틱 게이지와 임계치 색상(65% 주의, 85% 경고)을 갱신합니다.
 - **실시간 주식 & 환율 탭 (`services/stock_service.py`)**:
   - `local` 모드(Toss Open API OAuth2 + WS/REST Fail-Safe + Naver/Yahoo 전일 정규장 종가 병합)와 `relay` 모드(개인 Relay 서버 `/api/snapshot`, `/api/watchlist`, `WSS /ws/stream`) 전환 지원.
   - 커스텀 그룹 멀티 탭, 드래그 앤 드롭 카드 정렬, 매수/매도 수수료 분리 손익분기·목표 매도가 계산, 단타(1분봉 EMA5/20)·스윙(일봉 MA5/20) 5단계 추세 아이콘 제공 (`_cache_lock` `threading.RLock` 기반 재진입 데드락 방어).
-- **FullscreenGuard**: Win32 `SetWinEventHook` 전용 스레드로 게임/동영상 전체화면 시 위젯을 자동 숨김 처리하고, 전체화면 종료 시 `SW_SHOWNOACTIVATE`로 포커스 탈취 없이 복원합니다.
+- **FullscreenGuard**: Win32 `SetWinEventHook` 전용 스레드로 게임/동영상 전체화면 시 위젯을 숨기고(`SUPPRESSED`) 클라이언트 `onWidgetStateChanged`로 상태를 전파하여 메트릭 폴링을 중단합니다. 전체화면 종료 시 `SW_SHOWNOACTIVATE`로 포커스 탈취 없이 복원합니다.
 - **시스템 탭 전원 제어 & 비차단 모달**: 위젯 `[📊 시스템]` 탭 내 `btn-widget-restart`, `btn-widget-shutdown` 버튼을 제공하며, `showWidgetConfirm` 인레이어 확인 모달 실행 중에는 `isModalOpen` 가드를 통해 마우스 아웃 시 위젯이 접히지 않도록 보호합니다.
 
 ### 6) IMAP 단방향 아카이브 & 캘린더 알림 데몬
@@ -169,9 +169,9 @@ Util-Tools/
 ├── core/                       # [코어 시스템]
 │   ├── paths.py                # 🌟 경로 참조의 단일 진실 공급원 (SSOT, APP_VERSION=0.23.1)
 │   ├── single_instance.py      # Windows Named Semaphore 기반 단일 인스턴스 락
-│   ├── edge_widget.py          # pywebview 단일 창 엣지 핸들 ↔ 380x620 퀵 위젯 생명주기 관리자
+│   ├── edge_widget.py          # pywebview 단일 창 엣지 핸들(4종 프리셋) ↔ 380x620 퀵 위젯 생명주기 관리자
 │   ├── fullscreen_guard.py     # Win32 SetWinEventHook 기반 전체화면 감지 및 No-activate 복원
-│   ├── tray.py                 # pystray 시스템 트레이, 핸들 크기 서브메뉴, 알림 및 창 생명주기 관리
+│   ├── tray.py                 # pystray 시스템 트레이, 동적 핸들 크기 서브메뉴, 알림 및 창 생명주기 관리
 │   └── logger.py               # 전역 로거, stdout/stderr 가로채기, 스레드 크래시 방어 및 링 버퍼
 │
 ├── data/                       # [사용자 영속 데이터]
@@ -210,11 +210,11 @@ Util-Tools/
 ├── web/                        # [프론트엔드 정적 리소스]
 │   ├── index.html              # 단일 페이지 애플리케이션 (SPA) 메인 레이아웃
 │   ├── style.css               # 전역 다크 테마 디자인 시스템 및 컴포넌트 스타일
-│   ├── widget.html             # 엣지 핸들 및 확장 퀵 위젯 전용 마크업 (주식/환율·시스템 제어 탭)
-│   ├── widget.css              # 플러시 엣지 탭, 주식 추세 뱃지 및 다크 프레임리스 위젯 스타일
+│   ├── widget.html             # 엣지 핸들(CPU/RAM 게이지) 및 확장 퀵 위젯 마크업 (주식/환율·시스템 제어 탭)
+│   ├── widget.css              # 4종 핸들 프리셋 게이지, 주식 추세 뱃지 및 다크 프레임리스 위젯 스타일
 │   └── js/                     # 기능별 프론트엔드 모듈 (28개 파일)
 │       ├── app.js              # 탭 전환, 토스트, 공통 인레이어 모달 엔진
-│       ├── widget.js           # 엣지 위젯 클라이언트 로직 (호버 Dwell, 주식/환율, 드래그, 시스템 제어)
+│       ├── widget.js           # 엣지 위젯 클라이언트 로직 (CPU/RAM 게이지 폴링, 호버 Dwell, 주식/환율, 시스템 제어)
 │       ├── whisper.js          # 오디오 드래그앤드롭 업로드, Range 206 플레이어, 세그먼트 재생, SRT/VTT/TXT
 │       ├── diff_checker.js     # 텍스트 비교 UI, 좌우 분할/단일 뷰, 공백/대소문자 토글, 동기화 스크롤
 │       ├── ocr.js              # 대화형 캔버스 ROI 영역 선택, 다국어 OCR, 텍스트 복사 및 히스토리
@@ -239,6 +239,11 @@ Util-Tools/
 │   ├── test_generator_service.py              # 커스텀 생성기 파라미터 기능 테스트
 │   ├── test_whisper_upload_functional.py      # Whisper 업로드 기능 테스트
 │   └── test_ocr_release_gate.py / benchmark_ocr_*.py # OCR 릴리즈 게이트 및 벤치마크 5종
+│
+├── tests/                      # [단위 테스트 (unittest - 3종)]
+│   ├── test_edge_widget_presets.py       # 엣지 핸들 4종 프리셋, 설정 영속화, 전체화면 전파 및 메트릭 API 검증
+│   ├── test_stock_groups.py              # 관심종목 커스텀 그룹 및 드래그 순서 변경 검증
+│   └── test_stock_websocket_failsafe.py  # 주식 WebSocket/REST Fail-Safe 검증
 │
 ├── .agents/                    # [AI 에이전트 스킬 및 규칙]
 │   ├── rules/
@@ -317,7 +322,10 @@ python scripts/verify_integrity.py
 
 ### 📋 2단계: 백엔드 기능 테스트 및 단위 검증
 ```powershell
-# 예시: 로깅 및 크래시 가드 기능 테스트
+# 단위 테스트 일괄 실행 (엣지 위젯 프리셋, 주식 그룹/WS Fail-Safe)
+python -m unittest discover -s tests
+
+# 도메인별 기능 테스트 예시
 python scripts/test_logging_crash_guard_functional.py
 # 기타 도메인별 기능 테스트 (test_imap_functional.py, test_qr_functional.py 등)
 ```
