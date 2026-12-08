@@ -13,7 +13,7 @@ flowchart TD
     end
 
     subgraph BackendEngine ["2. Python 백엔드 서비스 레이어 (services/redmine_service.py)"]
-        Sync["백그라운드 동기화 엔진\n(fetch_redmine_issues, fetch_redmine_projects)"]
+        Sync["백그라운드 동기화 엔진\n(sync_redmine_issues, fetch_redmine_projects)"]
         Cache[("중앙 SQLite 캐시 (data/app.db)\nredmine_issues, redmine_projects, redmine_wikis")]
         Tray["시스템 트레이 알림 엔진 (core/tray.py)\n신규/수정 일감 실시간 풍선 알림"]
         API["@eel.expose API 인터페이스\n(get_redmine_issues, toggle_redmine_project_favorite 등)"]
@@ -75,22 +75,28 @@ flowchart TD
 
 | 함수 시그니처 | 주요 파라미터 | 반환값 (`dict`) | 설명 |
 | :--- | :--- | :--- | :--- |
-| `save_redmine_config(...)` | `server_url`, `api_key`, `auto_sync`, `interval_min`, `scope`, `limit`, `project_id` | `{"status": "success", "user": {...}}` | Redmine 서버 연결 설정 검증 및 저장 |
 | `get_redmine_config()` | 없음 | `{"status": "success", "config": {...}}` | 저장된 Redmine 연동 환경설정 반환 |
-| `fetch_redmine_metadata()` | 없음 | `{"status": "success", "metadata": {...}}` | 트래커, 상태, 우선순위 및 유형별 상태 매핑 서버 동기화 |
-| `get_redmine_metadata()` | 없음 | `{"status": "success", "metadata": {...}}` | 캐시된 메타데이터 및 유형별 상태 매핑(`tracker_status_map`) 반환 |
+| `test_redmine_connection(server_url, api_key)` | `server_url` (str), `api_key` (str) | `{"status": "success", "user": {...}}` | Redmine 서버 연결 및 API 키 유효성 검증 (`/users/current.json`) |
+| `save_redmine_config(server_url, api_key, auto_sync=True, sync_interval_min=5, sync_scope='all_open', sync_limit=300, sync_project_id=0)` | 연결 및 동기화 범위 파라미터 | `{"status": "success", ...}` | Redmine 서버 연결 설정 저장 및 동기화 범위 반영 |
+| `fetch_redmine_metadata()` | 없음 | `{"status": "success", ...}` | 트래커, 상태, 우선순위 및 유형별 상태 매핑 서버 동기화 |
+| `get_redmine_metadata()` | 없음 | `{"status": "success", ...}` | 캐시된 메타데이터 및 유형별 상태 매핑(`tracker_status_map`) 반환 |
 | `get_redmine_tracker_status_map()` | 없음 | `{"status": "success", "tracker_status_map": {...}}` | 유형(Tracker)별 사용 가능한 상태 ID 매핑 사전 반환 |
-| `fetch_redmine_projects()` | 없음 | `{"status": "success", "projects": [...]}` | 서버로부터 전체 프로젝트 목록 동기화 (즐겨찾기 유지) |
+| `fetch_redmine_projects()` | 없음 | `{"status": "success", "projects": [...]}` | 서버로부터 전체 프로젝트 목록 동기화 (페이지네이션, 즐겨찾기 유지) |
 | `get_redmine_projects()` | 없음 | `{"status": "success", "projects": [...]}` | SQLite 캐시에서 `is_favorite DESC` 순으로 프로젝트 조회 |
-| `toggle_redmine_project_favorite(project_id, is_fav=None)` | `project_id` (int), `is_favorite` (bool) | `{"status": "success", "is_favorite": 1/0}` | 특정 프로젝트의 주요 프로젝트(⭐) 상태 토글 |
-| `set_redmine_favorite_projects(project_ids)` | `project_ids` (list of int) | `{"status": "success", "favorite_ids": [...]}` | 주요 프로젝트 즐겨찾기 목록 일괄 저장 |
-| `fetch_redmine_issues(force_all=False)` | `force_all` (bool) | `{"status": "success", "synced_count": N}` | 서버에서 최신 일감 가져오기 및 트레이 알림 |
-| `get_redmine_issues(...)` | `my_only`, `project_id`, `status_id`, `tracker_id`, `priority_id`, `search_query`, `assignee`, `due_today`, `fav_projects_only` | `{"status": "success", "issues": [...], "stats": {...}}` | 다중 필터 및 통계 SQLite 쿼리 |
-| `update_redmine_issue_property(issue_id, field, value)` | `issue_id` (int), `field` (str), `value` | `{"status": "success", "issue": {...}}` | 상태, 진척도, 우선순위, 담당자 실시간 단일 필드 갱신 |
-| `add_redmine_issue_comment(issue_id, notes)` | `issue_id` (int), `notes` (str) | `{"status": "success"}` | 일감 코멘트(댓글) 등록 |
-| `create_redmine_issue(issue_data)` | `issue_data` (dict) | `{"status": "success", "issue": {...}}` | 신규 일감 등록 |
-| `fetch_redmine_wikis(project_identifier)` | `project_identifier` (str) | `{"status": "success", "wikis": [...]}` | 프로젝트 위키 전체 색인 동기화 |
-| `save_redmine_wiki_page(project_id, title, text, comment)` | `project_id`, `title`, `text`, `comment` | `{"status": "success"}` | 위키 페이지 수정 및 서버 저장 |
+| `toggle_redmine_project_favorite(project_id, is_favorite=None)` | `project_id` (int), `is_favorite` (bool \| None) | `{"status": "success", "is_favorite": 1/0}` | 특정 프로젝트의 주요 프로젝트(⭐) 상태 토글 |
+| `set_redmine_favorite_projects(project_ids)` | `project_ids` (list of int) | `{"status": "success", ...}` | 주요 프로젝트 즐겨찾기 목록 일괄 저장 |
+| `sync_redmine_issues(project_id=None, limit=None, scope=None)` | `project_id`, `limit`, `scope` | `{"status": "success", ...}` | 서버에서 일감 목록 페이지네이션 동기화 및 Bulk Upsert |
+| `sync_redmine_all(force=False)` | `force` (bool) | `{"status": "success", ...}` | 프로젝트, 메타데이터, 일감 일괄 동기화 |
+| `get_redmine_issues(filter_my=False, project_id=None, status_id=None, tracker_id=None, priority_id=None, search_query=None, assignee=None, due_today=False, fav_projects_only=False)` | 다중 필터 조건 | `{"status": "success", "issues": [...], "stats": {...}}` | SQLite 로컬 캐시 다중 필터 및 통계 조회 |
+| `get_redmine_issue_detail(issue_id, refresh_from_server=True)` | `issue_id` (int), `refresh_from_server` (bool) | `{"status": "success", "issue": {...}}` | 일감 상세, 진행 히스토리(Journals) 및 첨부파일 조회 |
+| `get_redmine_project_members(project_id)` | `project_id` (int) | `{"status": "success", "members": [...]}` | 프로젝트 멤버/그룹 목록 조회 |
+| `update_redmine_issue(issue_id, status_id=None, done_ratio=None, notes=None, priority_id=None, assigned_to_id=None, tracker_id=None, due_date=None, start_date=None, estimated_hours=None, subject=None)` | `issue_id` (int) 및 갱신 필드/코멘트 | `{"status": "success", ...}` | 상태, 진척도, 담당자, 우선순위, 유형, 코멘트 등 실시간 갱신 (`PUT /issues/{id}.json`) |
+| `create_redmine_issue(project_id, subject, description='', tracker_id=None, status_id=None, priority_id=None, assigned_to_id=None, due_date=None, done_ratio=0)` | 일감 생성 필드 | `{"status": "success", ...}` | 신규 일감 등록 (`POST /issues.json`) |
+| `fetch_project_wikis(project_id_or_ident)` | `project_id_or_ident` (str) | `{"status": "success", "wikis": [...]}` | 프로젝트 위키 목차 서버 동기화 |
+| `get_redmine_wikis(project_id_or_ident)` | `project_id_or_ident` (str) | `{"status": "success", "wikis": [...]}` | SQLite 캐시된 프로젝트 위키 목록 조회 |
+| `get_redmine_wiki_detail(project_id_or_ident, title, refresh_from_server=True)` | `project_id_or_ident`, `title`, `refresh_from_server` | `{"status": "success", "wiki": {...}}` | 위키 페이지 본문 및 메타데이터 조회 |
+| `save_redmine_wiki_page(project_id_or_ident, title, text, comments='')` | `project_id_or_ident`, `title`, `text`, `comments` | `{"status": "success", ...}` | 위키 페이지 수정 및 서버 저장 (`PUT /projects/{id}/wiki/{title}.json`) |
+| `check_redmine_updates_for_notification(last_check_iso=None)` | `last_check_iso` (str \| None) | `{"status": "success", ...}` | 백그라운드 신규 할당·변경 일감 감지 (트레이 알림용) |
 
 ---
 

@@ -74,10 +74,9 @@ E5 모델 패밀리의 성능 향상을 위해 입력 텍스트 유형에 따른
 
 | 함수 시그니처 | 주요 파라미터 | 반환값 (`dict`) | 설명 |
 | :--- | :--- | :--- | :--- |
-| `ai_semantic_search(query, top_k=15)` | `query` (str), `top_k` (int) | `{"status": "success", "results": [...]}` | 전체 시스템 데이터 대상 의미론적 문맥 검색 |
-| `compare_sentence_similarity(text1, text2)` | `text1` (str), `text2` (str) | `{"status": "success", "similarity": 0.89}` | 두 문장 간의 코사인 유사도 정밀 비교 (0.0~1.0) |
-| `reindex_ai_search(force=False)` | `force` (bool) | `{"status": "success", "indexed_count": N}` | 전체 데이터 증분/강제 인덱싱 및 벡터 캐시 갱신 |
-| `get_ai_index_stats()` | 없음 | `{"status": "success", "stats": {...}}` | 캐시된 총 벡터 수, 모델 상태, 캐시 크기 통계 |
+| `ai_semantic_search(query, filter_category=None)` | `query` (str), `filter_category` (str \| None) | `{"status": "success", "query": str, "model": str, "latency_ms": float, "data": [...]}` | 전체 시스템 데이터(또는 지정 카테고리) 대상 의미론적 문맥 검색 |
+| `ai_compare_similarity(text1, text2)` | `text1` (str), `text2` (str) | `{"status": "success", "score": float, "verdict": str, "latency_ms": float, "common_keywords": [...]}` | 두 문장 간의 코사인 유사도 비교 및 공통 키워드 추출 |
+| `warmup_ai_engine_async()` | 없음 | 없음 (백그라운드 워밍업 스레드 기동) | 검색 모달 진입 시 ONNX 모델 및 벡터 캐시 백그라운드 사전 로딩 |
 
 ---
 

@@ -10,8 +10,8 @@ Python **Eel**과 **HTML5/CSS/JavaScript** 기반의 모던 다크 테마 데스
 | 카테고리 | 주요 제공 기능 |
 | :--- | :--- |
 | **🎙️ Whisper 음성 전사 & 화자 분리<br>(Whisper STT Studio)** | • **faster-whisper + sherpa-onnx 듀얼 엔진**: `faster-whisper`(CUDA/CPU int8) 고속 로컬 음성 전사와 `sherpa-onnx`(pyannote 3.0 VAD + 3D-Speaker 임베딩) 오프라인 화자 분리(Diarization)<br>• **Active Interval Sweep 정렬**: 전사 세그먼트와 화자 발화 구간 사이의 시간 오버랩을 수학적으로 정밀 스위핑하여 발화자 ID(예: `Speaker 01`) 자동 매핑<br>• **대용량 미디어 스트리밍**: HTTP Range 206 지원으로 100MB+ 음성/동영상 파일의 즉시 탐색 및 부분 버퍼링 재생<br>• **안전한 파일 업로드 & OOM 방어**: 오디오 드래그 앤 드롭 바이너리 업로드 감시견 및 GPU VRAM 부족 시 CPU 백오프 자동 전환<br>• **다양한 자막 내보내기**: 타임스탬프 및 화자 태그가 포함된 SRT, VTT, TXT 형식 내보내기 지원 |
-| **🔍 텍스트 비교 (Diff Checker)** | • **Myers 알고리즘 토큰 단위 Diff**: Python `difflib.SequenceMatcher` 기반 행 단위 및 단어/토큰 단위 인라인 변경(`+`, `-`, `~`) 정밀 하이라이트<br>• **Side-by-Side & Unified 뷰**: 좌우 분할 나란히 보기와 단일 통합 스트림 보기를 원클릭으로 전환<br>• **유연한 전처리 필터**: 공백 무시(`ignore_whitespace`) 및 대소문자 무시(`ignore_case`) 옵션 지원<br>• **동기화 스크롤**: 좌우 텍스트 에디터 및 결과 뷰포트 간의 비례 동기화 스크롤 엔진 내장 |
-| **📷 Windows Media OCR Studio** | • **네이티브 Windows Media OCR**: 외부 대용량 가중치 없이 Windows 10/11 내장 `winocr`(`winrt`) 엔진을 직접 호출하여 0.05~0.1초 초고속 텍스트 인식<br>• **적응형 Lanczos 리스케일링**: Pillow Lanczos 보간 필터 전처리를 통해 저해상도 및 비표준 종횡비 텍스트 인식률 극대화<br>• **대화형 HTML5 캔버스 ROI**: 마우스 드래그를 통한 관심 영역(ROI) 지정 인식, 다국어(한국어, 영어, 일본어, 중국어) 지원, SQLite 영구 히스토리 보관 |
+| **🔍 텍스트 비교 (Diff Checker)** | • **Myers 알고리즘 토큰 단위 Diff**: Python `difflib.SequenceMatcher` 기반 행 단위 및 단어/토큰 단위 인라인 변경(`+`, `-`, `~`) 정밀 하이라이트<br>• **Side-by-Side & Unified 뷰**: 좌우 분할 나란히 보기와 단일 통합 스트림 보기 즉시 전환<br>• **유연한 전처리 필터**: 공백 무시(`ignore_whitespace`) 및 대소문자 무시(`ignore_case`) 옵션 지원<br>• **동기화 스크롤**: 좌우 텍스트 에디터 및 결과 뷰포트 간의 비례 동기화 스크롤 엔진 내장 |
+| **📷 Windows Media OCR Studio** | • **네이티브 Windows Media OCR**: 외부 대용량 가중치 없이 Windows 10/11 내장 `winocr`(`winrt`) 엔진을 직접 호출하여 로컬 텍스트 인식(10종 시나리오 벤치마크 Warm Core 중앙값 84.7ms)<br>• **적응형 Lanczos 리스케일링**: Pillow Lanczos 보간 필터 전처리를 통해 저해상도 및 비표준 종횡비 텍스트 인식 정확도 향상<br>• **대화형 HTML5 캔버스 ROI**: 마우스 드래그를 통한 관심 영역(ROI) 지정 인식, 다국어(한국어, 영어, 일본어, 중국어) 지원, SQLite 영구 히스토리 보관 |
 | **💼 업무 & 협업<br>(Redmine·달력·이메일)** | • **🦊 Redmine**: 내 일감(Issues) 실시간 대시보드, 상태/진척도 인라인 즉시 변경, 프로젝트 위키(Wiki) 뷰어/에디터, 백그라운드 트레이 알림, 관심 프로젝트(⭐ 즐겨찾기) 우선 필터<br>• **📅 달력 & 일정**: Google Calendar 및 iCal(ICS) 실시간 구독, 로컬 캐싱(`localStorage` + SQLite `calendar_events_cache`) 기반 선 캐시 렌더링, 개별 일정 알림 및 30초 주기 백그라운드 알림 데몬(트레이 + 차임벨)<br>• **📧 이메일 아카이브**: 3,100+건 EML 로컬 보관소, 대화별 스레드 묶기(Thread View), 시간순 아코디언 타임라인, 첨부파일 추출, **IMAP 단방향 누적 아카이브(앱 비밀번호 & Google OAuth 2.0 `XOAUTH2`, 백그라운드 주기 폴링, 자동 AI 벡터 DB 임베딩)**, **HTML 외부 이미지/트래킹 픽셀 기본 차단 가드** |
 | **📊 뷰어 / 다이어그램<br>(CSV·MD·Mermaid·슬라이서·QR)** | • **📋 CSV / TSV 뷰어**: 인코딩/구분자 자동 감지, 전역 검색/정렬, Markdown/JSON/SQL/CSV 변환<br>• **📝 Markdown 뷰어**: GFM 실시간 에디터, GitHub Alerts 콜아웃, 태스크 체크박스 동기화, 목차(TOC)<br>• **📊 Mermaid 다이어그램**: 16종 프리셋 시각화, **3-Pane 분할 레이아웃(목록/에디터/뷰포트)**, 기존 다이어그램 수정(Update), 마우스 휠 줌/팬, SVG/PNG 고해상도 이미지 내보내기<br>• **✂️ 이미지 슬라이서**: Pillow 기반 다중 절단선, 고정 px 간격, 균등 N등분, 여백 자동 감지 & ZIP/폴더 저장<br>• **📱 QR 코드 도구**: `jsQR` 기반 카메라/클립보드/이미지 파일 QR 스캔, `qrcode.min.js` QR 생성 및 PNG 저장, 포맷 자동 판별(`url`/`wifi`/`email`/`tel`/`vcard`/`text`), SQLite 이력(`qr_history`) 보관 |
 | **🧠 AI 시맨틱 검색** | • **로컬 딥러닝 신경망(`intfloat/multilingual-e5-small` ONNX)** 기반 의미론적 문맥 검색<br>• 키워드가 정확히 일치하지 않아도 의미와 문맥으로 전체 데이터(이메일, 메모, 다이어그램 등)를 탐색<br>• 문장 간 유사도 정밀 비교, 증분 벡터 캐싱 및 IMAP 메일 수신 시 자동 벡터 임베딩 지원 |
@@ -21,7 +21,7 @@ Python **Eel**과 **HTML5/CSS/JavaScript** 기반의 모던 다크 테마 데스
 | **🧪 JS 실행기** | • JSFiddle / RunJS 스타일의 **JavaScript 코드 샌드박스** (비동기 `async/await` 지원)<br>• `console.log/warn/error` 출력 캡처, 실행 시간 측정, `Ctrl + Enter` 실행, 코드 자동 영구 보존 |
 | **📝 빠른 메모** | • **경량 스크래치패드 / 메모장**<br>• **카테고리/보관함 관리(`note_categories`)**, 4종 정렬, 상단 고정(Pin), `localStorage` 동기화, 실시간 자동 저장(Autosave)<br>• 에디터 내 **`Tab` / `Shift+Tab` 다중 행 들여쓰기/내어쓰기** 및 드래그블 스플리터 제공 |
 | **💾 통합 백업 / 복원** | • **Zero-Memory Python 백엔드 스트리밍 아키텍처** (브라우저 메모리 소모 최소화)<br>• 중앙 SQLite DB 및 설정을 **단일 JSON 및 90% 압축 ZIP 포맷으로 일괄/선택적 내보내기 & 복원(Merge/Replace)** |
-| **📌 데스크톱 엣지 퀵 위젯<br>(Edge Handle & 주식/환율)** | • **화면 모서리 플로팅 도크 탭 (Edge Handle)**: 화면 가장자리 밀착형 플러시 사각 도크 탭, 3단계 규격(슬림 12×70, 기본 20×120, 컴팩트 8×50), 250ms Hover Dwell 자동 확장, 네이티브 드래그 및 반대편 가장자리 자동 스냅<br>• **380×620 프레임리스 퀵 위젯 패널**: 빠른 실행, 퀵 메모, **실시간 주식 & 환율**, 시스템 모니터링 4개 탭 통합 제공, 상단 헤더 📏 크기 조절 메뉴 및 상시 고정(📌 Pin)<br>• **📈 실시간 주식 & 환율 탭 (`services/stock_service.py`)**: Toss Open API OAuth2 + WebSocket/REST Fail-Safe 스트리밍, USD/KRW·JPY(100)/KRW 환율 바, 커스텀 그룹 멀티 탭 및 드래그 카드 순서 변경, 매수/매도 수수료 분리 손익분기·목표 수익 매도가 표시, **단타(1분봉 EMA5/20)·스윙(일봉 MA5/20) 5단계 추세 아이콘**, **개인 Relay Server 모드(`local`/`relay`)** 지원<br>• **시스템 탭 전원 제어 & 비차단 모달**: 위젯 내 즉시 재시작 및 완전 종료 버튼 제공, `showWidgetConfirm` 인레이어 확인 모달 및 마우스 아웃 자동 접힘 방어(`isModalOpen`)<br>• **전체화면 애플리케이션 자동 억제 및 복원 (FullscreenGuard)**: Win32 `SetWinEventHook` 기반 전용 메시지 루프 스레드로 게임/동영상 전체화면 자동 감지(Hide), 전체화면 종료 시 `SW_SHOWNOACTIVATE` 비탈취 조용한 복원<br>• **트레이 및 웹 UI 2중 제어**: 트레이 메뉴 `📏 핸들 크기` 서브메뉴 및 위젯 헤더 팝오버 메뉴를 통한 런타임 실시간 크기 변경 및 영속화(`data/widget_config.json`) |
+| **📌 데스크톱 엣지 퀵 위젯<br>(Edge Handle & 주식/환율)** | • **실시간 CPU/RAM 게이지 엣지 핸들 (4종 프리셋)**: 화면 가장자리 밀착형 플러시 사각 도크 탭에 실시간 CPU/RAM 원형·스틱 게이지 및 임계치 색상(65% 주의, 85% 경고)을 표시. 4종 프리셋(`기본 HUD 30×102`, `슬림 아이콘 24×82` 기본값, `미니 링 18×64`, `스틱 바 12×68`), 250ms Hover Dwell 자동 확장, 네이티브 드래그 및 반대편 가장자리 자동 스냅 지원<br>• **380×620 프레임리스 퀵 위젯 패널**: 빠른 실행, 퀵 메모, **실시간 주식 & 환율**, 시스템 모니터링 4개 탭 통합 제공, 상단 헤더 📏 크기 조절 메뉴 및 상시 고정(📌 Pin)<br>• **📈 실시간 주식 & 환율 탭 (`services/stock_service.py`)**: Toss Open API OAuth2 + WebSocket/REST Fail-Safe 스트리밍, USD/KRW·JPY(100)/KRW 환율 바, 커스텀 그룹 멀티 탭 및 드래그 카드 순서 변경, 매수/매도 수수료 분리 손익분기·목표 수익 매도가 표시, **단타(1분봉 EMA5/20)·스윙(일봉 MA5/20) 5단계 추세 아이콘**, **개인 Relay Server 모드(`local`/`relay`)** 지원<br>• **시스템 탭 전원 제어 & 비차단 모달**: 위젯 내 즉시 재시작 및 완전 종료 버튼 제공, `showWidgetConfirm` 인레이어 확인 모달 및 마우스 아웃 자동 접힘 방어(`isModalOpen`)<br>• **전체화면 자동 억제 & 폴링 중단 (FullscreenGuard)**: Win32 `SetWinEventHook` 전용 메시지 루프 스레드로 전체화면 앱 감지 시 위젯 숨김(`SUPPRESSED`) 및 클라이언트 메트릭 폴링 중단, 종료 시 `SW_SHOWNOACTIVATE` 비탈취 복원<br>• **트레이 및 웹 UI 2중 제어**: 트레이 메뉴 `📏 핸들 크기` 동적 서브메뉴 및 위젯 헤더 팝오버 메뉴를 통한 런타임 프리셋 전환 및 영속화(`data/widget_config.json`) |
 | **🛡️ 시스템 트레이, 로깅 & 런타임 제어** | • **웹 UI 기반 백엔드 전원 제어**: 상단 헤더 및 시스템 탭에서 서버 완전 종료 및 즉시 재시작(Hot Reload) 지원<br>• **전역 시스템 로깅 파이프라인**: stdout/stderr 가로채기(`LogStreamRedirector`), 태그 파싱, 순환 링 버퍼(최근 1,000건), `threading.excepthook` 기반 스레드 크래시 방어<br>• **독립 브라우저 프로파일 격리**: `data/browser_profile` 분리로 Chrome 기본 프로파일 점유 및 확장프로그램 인증키 간섭 방지<br>• **Windows Named Semaphore** 기반 단일 인스턴스 락(중복 실행 방지 및 기존 창 자동 활성화)<br>• 검은색 콘솔 창 없는 GUI 구동(`run.pyw`), Windows 시스템 트레이 상주 (`utiltools.ico`), V8 힙 128MB 제한 및 Windows WorkingSet 유휴 RAM 자동 회수 |
 
 ---
@@ -59,7 +59,7 @@ Util-Tools/
 ├── utiltools.ico               # 애플리케이션 & 시스템 트레이 아이콘
 │
 ├── docs/                       # [기술 문서] 기능별 상세 아키텍처, 프로토콜 규격 및 인수인계서
-│   ├── plans/                  # [기획 문서] 세션 센터, 런처 통합 등 구현 기획서 보관소
+│   ├── plans/                  # [기획 문서] 기능별 설계 및 구현 기획서 보관소
 │   ├── HANDOVER_GUIDE.md       # 종합 개발 및 운영 인수인계서 (6대 규정, 체크리스트)
 │   ├── DATABASE_SCHEMA.md      # 중앙 SQLite DB(app.db) 21개 사용자 테이블 ERD 및 상세 스키마 명세
 │   ├── OCR_ENGINE_ARCHITECTURE.md # Windows Media OCR vs RapidOCR 벤치마크 및 아키텍처
@@ -90,10 +90,10 @@ Util-Tools/
 │   ├── __init__.py
 │   ├── paths.py                # 개발 모드 & 배포본(.exe) 중앙 표준 경로 관리자 (APP_VERSION: 0.23.1)
 │   ├── single_instance.py      # Windows Named Semaphore 기반 단일 인스턴스 중복 방지 매니저
-│   ├── edge_widget.py          # pywebview 단일 창 엣지 핸들 ↔ 380x620 퀵 위젯 생명주기 관리자
+│   ├── edge_widget.py          # pywebview 단일 창 엣지 핸들(4종 프리셋) ↔ 380x620 퀵 위젯 생명주기 관리자
 │   ├── fullscreen_guard.py     # Win32 SetWinEventHook 기반 전체화면 감지 및 No-activate 복원
 │   ├── logger.py               # 전역 로거, stdout/stderr 가로채기, 스레드 크래시 방어 및 링 버퍼
-│   └── tray.py                 # pystray 트레이 아이콘, 핸들 크기 서브메뉴, 윈도우 생명주기 및 알림 관리자
+│   └── tray.py                 # pystray 트레이 아이콘, 동적 핸들 크기 서브메뉴, 윈도우 생명주기 및 알림 관리자
 │
 ├── services/                   # [백엔드 서비스 모듈 (Python - 24종)]
 │   ├── __init__.py
@@ -125,12 +125,12 @@ Util-Tools/
 ├── web/                        # [프론트엔드 리소스]
 │   ├── index.html              # 메인 UI 마크업 (헤더 전원 제어, 드롭다운 메뉴)
 │   ├── style.css               # 모던 다크 테마 CSS & 헤더 스타일
-│   ├── widget.html             # 엣지 핸들 및 확장 퀵 위젯 전용 마크업 (주식/환율·시스템 제어 탭)
-│   ├── widget.css              # 플러시 엣지 탭, 주식 추세 뱃지 및 다크 프레임리스 위젯 스타일
+│   ├── widget.html             # 엣지 핸들(CPU/RAM 게이지) 및 확장 퀵 위젯 마크업 (주식/환율·시스템 제어 탭)
+│   ├── widget.css              # 4종 핸들 프리셋 게이지, 주식 추세 뱃지 및 다크 프레임리스 위젯 스타일
 │   ├── utiltools.ico           # 브라우저 창 Favicon
 │   └── js/                     # [프론트엔드 모듈 (JavaScript - 28종)]
 │       ├── app.js              # 탭 전환 네비게이션, 드롭다운 그룹 제어 및 공통 모달
-│       ├── widget.js           # 엣지 위젯 클라이언트 로직 (호버 Dwell, 주식/환율·드래그 정렬, 시스템 제어)
+│       ├── widget.js           # 엣지 위젯 클라이언트 로직 (CPU/RAM 게이지 폴링, 호버 Dwell, 주식/환율, 시스템 제어)
 │       ├── whisper.js          # 오디오 드래그앤드롭 업로드, Range 206 플레이어, 세그먼트 재생, 자막 내보내기
 │       ├── diff_checker.js     # 텍스트 비교 UI, 좌우 분할/단일 뷰, 공백/대소문자 무시, 동기화 스크롤
 │       ├── ocr.js              # 대화형 캔버스 ROI 영역 선택, 다국어 OCR, 텍스트 복사 및 히스토리
@@ -169,6 +169,11 @@ Util-Tools/
 │   ├── test_generator_service.py              # 커스텀 생성기 파라미터 기능 테스트
 │   ├── test_whisper_upload_functional.py      # Whisper 오디오 업로드 기능 테스트
 │   └── test_ocr_release_gate.py / benchmark_ocr_*.py # OCR 릴리즈 게이트 및 벤치마크 5종
+│
+├── tests/                      # [단위 테스트 (unittest - 3종)]
+│   ├── test_edge_widget_presets.py       # 엣지 핸들 4종 프리셋, 설정 영속화, 전체화면 전파 및 메트릭 API 검증
+│   ├── test_stock_groups.py              # 관심종목 커스텀 그룹 및 드래그 순서 변경 검증
+│   └── test_stock_websocket_failsafe.py  # 주식 WebSocket/REST Fail-Safe 검증
 │
 └── .agents/                    # [AI 에이전트 스킬 및 규칙]
     ├── rules/
@@ -224,7 +229,9 @@ python main.py
 
 * **AI 시맨틱 문맥 검색**:
   * `Ctrl + K`: 언제 어디서나 AI 시맨틱 검색 모달 즉시 호출
-* **📈 데스크톱 엣지 퀵 위젯 — 주식 & 환율 탭**:
+* **📌 데스크톱 엣지 퀵 위젯 (핸들 게이지 & 주식/환율 탭)**:
+  * 축소 핸들에 CPU/RAM 원형·스틱 게이지를 실시간 표시하며(65% 이상 주의, 85% 이상 경고), 핸들 호버 시 툴팁으로 정확한 점유율 확인
+  * 상단 헤더 `📏` 메뉴 또는 트레이 우클릭 `[📏 핸들 크기]`에서 4종 프리셋(`기본 HUD 30×102`, `슬림 아이콘 24×82`, `미니 링 18×64`, `스틱 바 12×68`) 전환
   * 그룹 멀티 탭 전환, `⋮⋮` 드래그 핸들로 그룹 내 관심종목 카드 순서 변경
   * 종목명 좌측 **단타 추세 아이콘**(1분봉 EMA5/20), 티커 좌측 **스윙 추세 아이콘**(일봉 MA5/20) 호버 시 상세 툴팁 확인
   * 목표 수익률 프리셋(`0.5%`, `1%`, `2%`, `3%`, `5%`, 사용자 지정) 선택 시 매수/매도 수수료를 반영한 손익분기/목표 매도가 확인
@@ -259,7 +266,7 @@ python main.py
   * `[⚙️ 편집]` 팝업에서 각 항목의 `⋮⋮` 핸들을 마우스로 끌어서 원하는 위치에 드롭
 * **시스템 트레이**:
   * 작업표시줄 트레이 아이콘 **더블클릭** 또는 **우클릭 -> `[🛠️ 도구 모음 열기]`**: 프로그램 창 표시
-  * 트레이 우클릭 -> **`[📏 핸들 크기]`**: 엣지 퀵 위젯 도크 탭 크기 실시간 전환 (`슬림`/`기본`/`컴팩트`)
+  * 트레이 우클릭 -> **`[📏 핸들 크기]`**: 엣지 퀵 위젯 핸들 프리셋 실시간 전환 (`기본 HUD`/`슬림 아이콘`/`미니 링`/`스틱 바`)
   * 트레이 우클릭 -> **`[🚪 완전히 종료]`**: 백그라운드 프로세스 완전 종료
 
 ---
