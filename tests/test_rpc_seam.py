@@ -20,6 +20,11 @@ sys.path.insert(0, str(ROOT_DIR))
 import bottle  # noqa: E402
 import eel  # noqa: E402
 
+import os as _os
+import sys as _sys
+_sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), "scripts"))
+import env_isolation  # core/services 임포트보다 먼저 호출: 실제 data/app.db 보호
+env_isolation.bootstrap()
 from core import rpc  # noqa: E402
 from core.rpc_eel import EelAdapter  # noqa: E402
 

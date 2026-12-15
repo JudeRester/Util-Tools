@@ -9,6 +9,8 @@ import time
 # 루트 경로 추가
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import env_isolation  # core/services 임포트보다 먼저 호출: 실제 data/app.db 보호
+env_isolation.bootstrap()
 from services import db_service, calendar_service
 
 

@@ -40,6 +40,9 @@ _PROJECT_ROOT = _SCRIPT_DIR.parent
 if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
+import env_isolation  # core/services 임포트보다 먼저 호출: 실제 data/app.db 보호
+env_isolation.bootstrap()
+
 try:
     from core.paths import BASE_DIR, BUNDLE_DIR, DATA_DIR, WEB_DIR, DB_PATH
 except ImportError:
