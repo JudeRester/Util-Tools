@@ -10,7 +10,7 @@ import io
 import base64
 import zipfile
 import datetime
-import eel
+from core import rpc
 from PIL import Image, ImageStat
 import core.logger
 
@@ -25,7 +25,7 @@ def _decode_base64_image(image_data_base64: str) -> Image.Image:
     return img
 
 
-@eel.expose
+@rpc.expose
 def pick_image_file():
     """탐색기 파일 대화상자를 열어 이미지 파일 선택"""
     try:
@@ -57,7 +57,7 @@ def pick_image_file():
         return {'status': 'error', 'message': f'이미지 선택 오류: {str(e)}'}
 
 
-@eel.expose
+@rpc.expose
 def pick_output_folder():
     """탐색기 폴더 선택 대화상자"""
     try:
@@ -80,7 +80,7 @@ def pick_output_folder():
         return {'status': 'error', 'message': f'폴더 선택 오류: {str(e)}'}
 
 
-@eel.expose
+@rpc.expose
 def load_image_from_path(file_path: str):
     """로컬 이미지 파일 경로에서 읽어 base64 및 메타데이터 반환"""
     try:
@@ -116,7 +116,7 @@ def load_image_from_path(file_path: str):
         return {'status': 'error', 'message': f'이미지 열기 실패: {str(e)}'}
 
 
-@eel.expose
+@rpc.expose
 def detect_image_gaps(image_data_base64: str, min_gap_height: int = 15, variance_threshold: float = 3.0):
     """
     이미지 내의 수평 단색 여백(Horizontal Blank Gap) 영역을 자동 감지하여 추천 Y 절단선 목록 반환
@@ -176,7 +176,7 @@ def detect_image_gaps(image_data_base64: str, min_gap_height: int = 15, variance
         return {'status': 'error', 'message': f'여백 감지 실패: {str(e)}'}
 
 
-@eel.expose
+@rpc.expose
 def slice_and_save_to_folder(image_data_base64: str, slice_boxes: list, folder_path: str = '', prefix: str = 'slice', output_format: str = 'png', quality: int = 95):
     """
     이미지를 지정된 slice_boxes [[x, y, w, h], ...] 좌표에 따라 잘라 지정 폴더에 일괄 저장
@@ -248,7 +248,7 @@ def slice_and_save_to_folder(image_data_base64: str, slice_boxes: list, folder_p
         return {'status': 'error', 'message': f'슬라이스 저장 실패: {str(e)}'}
 
 
-@eel.expose
+@rpc.expose
 def slice_and_export_zip(image_data_base64: str, slice_boxes: list, default_zip_name: str = 'slices.zip', prefix: str = 'slice', output_format: str = 'png', quality: int = 95):
     """
     모든 슬라이스 조각들을 메모리에서 잘라 단일 ZIP 아카이브 파일로 저장

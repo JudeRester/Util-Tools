@@ -1,6 +1,6 @@
 import os
 import json
-import eel
+from core import rpc
 from core.paths import APP_SETTINGS_PATH as SETTINGS_FILE, APP_SETTINGS_EXAMPLE_PATH as EXAMPLE_FILE
 
 DEFAULT_SETTINGS = {
@@ -50,13 +50,13 @@ def save_settings_to_file(settings_dict):
         print(f"[SettingsService] Error saving {SETTINGS_FILE}: {e}")
         return False
 
-@eel.expose
+@rpc.expose
 def get_app_settings():
     """프론트엔드로 앱 설정을 반환합니다."""
     settings = load_settings_from_file()
     return {"status": "success", "data": settings}
 
-@eel.expose
+@rpc.expose
 def save_app_settings(settings_dict):
     """프론트엔드로부터 전달받은 설정을 파일에 저장합니다."""
     if not isinstance(settings_dict, dict):

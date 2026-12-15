@@ -22,7 +22,7 @@ from typing import List, Dict, Any, Optional
 
 import av
 import numpy as np
-import eel
+from core import rpc
 from bottle import request, response
 import ctranslate2
 from faster_whisper import WhisperModel, decode_audio
@@ -344,7 +344,7 @@ class WindowProgressTracker:
         }
         # 프론트엔드 비동기 브로드캐스트
         try:
-            eel.on_whisper_progress(payload)
+            rpc.emit("on_whisper_progress", payload)
         except Exception:
             pass
 
@@ -890,7 +890,7 @@ _worker = WhisperWorker()
 # ==============================================================================
 # 8. Bottle 206 Partial Content 오디오 스트리밍 엔드포인트
 # ==============================================================================
-@eel.btl.route("/api/whisper/audio/<audio_id:int>")
+@rpc.http_route("/api/whisper/audio/<audio_id:int>")
 def stream_audio(audio_id: int):
     """
     브라우저 네이티브 <audio> 태그 시크바 즉각 점프를 위한
@@ -900,13 +900,13 @@ def stream_audio(audio_id: int):
     try:
         row = conn.execute("SELECT file_path FROM audio_files WHERE id = ?", (audio_id,)).fetchone()
         if not row:
-            return eel.btl.HTTPError(404, "Audio record not found")
+            return rpc.http_error(404, "Audio record not found")
         file_path = row["file_path"]
         if not os.path.exists(file_path):
-            return eel.btl.HTTPError(404, "Audio file not found on disk")
+            return rpc.http_error(404, "Audio file not found on disk")
         dirname = os.path.dirname(os.path.abspath(file_path))
         filename = os.path.basename(file_path)
-        return eel.btl.static_file(filename, root=dirname)
+        return rpc.static_file(filename, root=dirname)
     finally:
         conn.close()
 
@@ -925,7 +925,7 @@ def _is_safe_whisper_request() -> bool:
     return True
 
 
-@eel.btl.route("/api/whisper/upload", method=["POST", "OPTIONS"])
+@rpc.http_route("/api/whisper/upload", method=["POST", "OPTIONS"])
 def handle_audio_upload():
     """
     드래그 앤 드롭 및 웹 환경 오디오 바이너리 업로드 수신 핸들러
@@ -1086,7 +1086,7 @@ def handle_audio_upload():
 # ==============================================================================
 # 9. Eel RPC Expose 함수 목록
 # ==============================================================================
-@eel.expose
+@rpc.expose
 def add_audio_files(file_paths: List[str]) -> Dict[str, Any]:
     """사용자가 선택한 오디오 파일들을 라이브러리에 등록"""
     if not file_paths:
@@ -1134,7 +1134,7 @@ def add_audio_files(file_paths: List[str]) -> Dict[str, Any]:
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def get_audio_library() -> List[Dict[str, Any]]:
     """모든 오디오 파일 목록 및 최신 전사 상태 반환"""
     conn = get_db_connection()
@@ -1162,7 +1162,7 @@ def get_audio_library() -> List[Dict[str, Any]]:
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def get_audio_runs(audio_id: int) -> List[Dict[str, Any]]:
     """특정 오디오 파일의 모든 전사 런 이력 반환"""
     conn = get_db_connection()
@@ -1180,7 +1180,7 @@ def get_audio_runs(audio_id: int) -> List[Dict[str, Any]]:
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def get_run_detail(run_id: int) -> Optional[Dict[str, Any]]:
     """단일 전사 런의 세그먼트 및 화자 이름 포함 상세 데이터 반환"""
     conn = get_db_connection()
@@ -1202,7 +1202,7 @@ def get_run_detail(run_id: int) -> Optional[Dict[str, Any]]:
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def start_transcription_run(audio_id: int, options: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """신규 전사 및 화자 분리 런 시작 (FIFO 큐 등록)"""
     options = options or {}
@@ -1237,14 +1237,14 @@ def start_transcription_run(audio_id: int, options: Optional[Dict[str, Any]] = N
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def cancel_transcription_run(run_id: int) -> Dict[str, Any]:
     """진행 중이거나 대기 중인 런 취소 요청"""
     _worker.cancel_run(run_id)
     return {"success": True, "run_id": run_id}
 
 
-@eel.expose
+@rpc.expose
 def update_segment_text(run_id: int, segment_id: int, new_text: str) -> Dict[str, Any]:
     """
     세그먼트 단일 진실 공급원(SSOT) 텍스트 수정
@@ -1283,7 +1283,7 @@ def update_segment_text(run_id: int, segment_id: int, new_text: str) -> Dict[str
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def rename_speaker(run_id: int, speaker_id: str, display_name: str) -> Dict[str, Any]:
     """
     화자 표시명 O(1) 인라인 치환 매핑 업데이트
@@ -1325,7 +1325,7 @@ def _format_timecode(seconds: float, delimiter: str = ",") -> str:
     return f"{hrs:02d}:{mins:02d}:{secs:02d}{delimiter}{ms:03d}"
 
 
-@eel.expose
+@rpc.expose
 def export_subtitles(run_id: int, export_format: str = "srt") -> Dict[str, Any]:
     """자막 파일(SRT, VTT, TXT) 생성 및 텍스트 데이터 반환"""
     conn = get_db_connection()
@@ -1395,7 +1395,7 @@ def export_subtitles(run_id: int, export_format: str = "srt") -> Dict[str, Any]:
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def delete_audio_file(audio_id: int) -> Dict[str, Any]:
     """오디오 파일 및 연관된 모든 전사 런 영구 삭제 (CASCADE)"""
     conn = get_db_connection()
@@ -1422,7 +1422,7 @@ def delete_audio_file(audio_id: int) -> Dict[str, Any]:
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def delete_transcription_run(run_id: int) -> Dict[str, Any]:
     """단일 전사 런 삭제"""
     conn = get_db_connection()
@@ -1434,13 +1434,13 @@ def delete_transcription_run(run_id: int) -> Dict[str, Any]:
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def get_whisper_system_info() -> Dict[str, Any]:
     """하드웨어 및 AI 모델 가용성 정보 반환"""
     return ModelManager.get_system_info()
 
 
-@eel.expose
+@rpc.expose
 def download_diarization_models() -> Dict[str, Any]:
     """화자 분리 모델 사전 다운로드 시작 (비동기 스레드)"""
     if ModelManager.are_diarization_models_available():
@@ -1449,7 +1449,7 @@ def download_diarization_models() -> Dict[str, Any]:
     def _worker_dl():
         def _cb(label, pct, dl, tot):
             try:
-                eel.on_diarization_model_download_progress({
+                rpc.emit("on_diarization_model_download_progress", {
                     "label": label,
                     "percent": pct,
                     "downloaded": dl,
@@ -1461,7 +1461,7 @@ def download_diarization_models() -> Dict[str, Any]:
         try:
             ok = ModelManager.download_diarization_models_if_needed(progress_callback=_cb)
             try:
-                eel.on_diarization_model_download_progress({
+                rpc.emit("on_diarization_model_download_progress", {
                     "label": "완료",
                     "percent": 100.0,
                     "downloaded": 0,
@@ -1472,7 +1472,7 @@ def download_diarization_models() -> Dict[str, Any]:
                 pass
         except Exception as e:
             try:
-                eel.on_diarization_model_download_progress({
+                rpc.emit("on_diarization_model_download_progress", {
                     "label": f"다운로드 실패: {e}",
                     "percent": 0.0,
                     "downloaded": 0,

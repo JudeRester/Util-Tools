@@ -3,7 +3,7 @@
 """
 import datetime
 import time
-import eel
+from core import rpc
 from services.db_service import get_db_connection
 
 DEFAULT_NOTES = [
@@ -30,7 +30,7 @@ DEFAULT_NOTES = [
 ]
 
 
-@eel.expose
+@rpc.expose
 def get_notes():
     """저장된 메모 목록 불러오기 (SQLite 조회, 없으면 기본값 삽입 후 반환)"""
     try:
@@ -93,7 +93,7 @@ def get_notes():
         return {"status": "error", "message": str(e), "data": DEFAULT_NOTES}
 
 
-@eel.expose
+@rpc.expose
 def save_notes(notes_data):
     """메모 목록 전체 동기화/저장하기 (SQLite 트랜잭션)"""
     try:
@@ -139,7 +139,7 @@ def save_notes(notes_data):
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def get_note_categories():
     """메모 카테고리(상위 보관함) 목록 조회 (소속 메모 개수 포함)"""
     try:
@@ -191,7 +191,7 @@ def get_note_categories():
         return {"status": "error", "message": str(e), "data": []}
 
 
-@eel.expose
+@rpc.expose
 def save_note_category(cat_id, name, icon="📁"):
     """메모 카테고리 생성 또는 수정"""
     try:
@@ -235,7 +235,7 @@ def save_note_category(cat_id, name, icon="📁"):
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def delete_note_category(cat_id):
     """메모 카테고리 삭제 (소속 메모는 기본 스크래치패드로 안전하게 자동 이전)"""
     try:
@@ -271,7 +271,7 @@ def delete_note_category(cat_id):
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def reorder_note_categories(ordered_ids):
     """보관함 순서 일괄 갱신 (전체 메모 'all'은 0순위 고정)"""
     try:

@@ -2,7 +2,7 @@
 Mermaid 다이어그램 데이터 관리 및 SQLite 영속화 서비스 모듈
 """
 import datetime
-import eel
+from core import rpc
 from services.db_service import get_db_connection
 
 DEFAULT_DIAGRAMS = [
@@ -29,7 +29,7 @@ DEFAULT_DIAGRAMS = [
 ]
 
 
-@eel.expose
+@rpc.expose
 def get_diagrams():
     """저장된 다이어그램 목록 불러오기 (SQLite 조회, 없으면 기본값 삽입 후 반환)"""
     try:
@@ -85,7 +85,7 @@ def get_diagrams():
         return {"status": "error", "message": str(e), "data": DEFAULT_DIAGRAMS}
 
 
-@eel.expose
+@rpc.expose
 def save_diagrams(diagrams_data):
     """다이어그램 목록 저장하기 (SQLite 트랜잭션 동기화)"""
     try:
@@ -131,7 +131,7 @@ def save_diagrams(diagrams_data):
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def update_diagram(diagram_id: str, code: str, title: str = None, category: str = None, description: str = None):
     """단일 다이어그램 스크립트 코드 및 메타데이터 업데이트 (SQLite 즉시 갱신)"""
     try:
@@ -171,7 +171,7 @@ def update_diagram(diagram_id: str, code: str, title: str = None, category: str 
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def delete_diagram_item(diagram_id: str):
     """단일 다이어그램 삭제 (SQLite 즉시 삭제)"""
     try:

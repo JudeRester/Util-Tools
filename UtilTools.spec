@@ -46,6 +46,8 @@ hidden_imports = [
     'core.logger',
     'core.single_instance',
     'core.edge_widget',
+    'core.rpc',
+    'core.rpc_eel',
     'core.fullscreen_guard',
     'services',
     'services.db_service',

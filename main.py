@@ -3,7 +3,7 @@ Utility Toolkit - Application Entry Point (메인 진입점)
 """
 import os
 import sys
-import eel
+from core import rpc
 
 from core.paths import WEB_DIR, APP_DIR, BUNDLE_DIR, BROWSER_PROFILE_DIR
 import core.logger
@@ -12,7 +12,7 @@ import core.logger
 core.logger.setup_logger()
 
 # 1. Eel 초기화
-eel.init(WEB_DIR)
+rpc.init(WEB_DIR)
 
 # 2. 백엔드 서비스 모듈 등록 (@eel.expose 함수들 바인딩)
 import services.db_service

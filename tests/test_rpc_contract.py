@@ -119,6 +119,37 @@ class TestCollector(unittest.TestCase):
         _write(self.root, "tests/t.py", "import eel\n@eel.expose\ndef test_only():\n    pass\n")
         self.assertEqual(rc.collect_contract(self.root)["python_exposed"], {})
 
+    def test_rpc_seam_files_are_not_scanned(self):
+        # 이음새 구현은 eel.expose(name)(func), getattr(eel, "_websockets") 같은 코드를 포함한다
+        _write(self.root, "core/rpc.py", "def expose(f):\n    return f\n")
+        _write(self.root, "core/rpc_eel.py", """
+            import eel
+
+            def expose(name, func):
+                eel.expose(name)(func)
+
+            def has_client():
+                return bool(getattr(eel, "_websockets", None))
+        """)
+        contract = rc.collect_contract(self.root)
+        self.assertEqual(contract["python_exposed"], {})
+        self.assertEqual(contract["python_pushes"], {})
+
+    def test_other_core_files_are_scanned(self):
+        _write(self.root, "core/logger.py", """
+            from core import rpc
+
+            @rpc.expose
+            def get_backend_system_logs():
+                pass
+
+            def send():
+                rpc.emit("on_backend_log", 1)
+        """)
+        contract = rc.collect_contract(self.root)
+        self.assertEqual(sorted(contract["python_exposed"]), ["get_backend_system_logs"])
+        self.assertEqual(sorted(contract["python_pushes"]), ["on_backend_log"])
+
     def test_js_references_and_handlers(self):
         _write(self.root, "web/js/feature.js", """
             // eel.commented_out() 는 무시되어야 한다

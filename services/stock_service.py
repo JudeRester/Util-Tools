@@ -20,7 +20,7 @@ import urllib.parse
 import urllib.error
 from typing import Any, Dict, List, Optional
 import concurrent.futures
-import eel
+from core import rpc
 
 from core.paths import DATA_DIR, STOCK_CONFIG_PATH, STOCK_MASTER_PATH
 import core.logger
@@ -1353,8 +1353,7 @@ def broadcast_tick_update(tick_data: Dict[str, Any]) -> None:
 
     # 2. Eel RPC broadcast
     try:
-        if hasattr(eel, "onStockTickUpdate"):
-            eel.onStockTickUpdate(tick_data)()
+        rpc.emit("onStockTickUpdate", tick_data)
     except Exception:
         pass
 
@@ -2326,14 +2325,14 @@ def _build_dashboard_payload(conf: Dict[str, Any], force_refresh: bool = False) 
     return res
 
 
-@eel.expose
+@rpc.expose
 def get_stock_dashboard_data() -> Dict[str, Any]:
     """Returns FX rates, watchlist quotes, and API/relay configuration flag."""
     conf = load_stock_config()
     return _build_dashboard_payload(conf, force_refresh=False)
 
 
-@eel.expose
+@rpc.expose
 def get_stock_connection_config() -> Dict[str, Any]:
     """Returns current stock connection configuration (local Toss API vs personal relay server)."""
     conf = load_stock_config()
@@ -2346,7 +2345,7 @@ def get_stock_connection_config() -> Dict[str, Any]:
     }
 
 
-@eel.expose
+@rpc.expose
 def save_stock_connection_config(
     mode: str = "local",
     client_id: str = "",
@@ -2423,7 +2422,7 @@ def save_stock_connection_config(
     }
 
 
-@eel.expose
+@rpc.expose
 def save_stock_api_keys(client_id: str, client_secret: str) -> Dict[str, Any]:
     """Legacy wrapper: saves local Toss API credentials and switches to local mode."""
     conf = load_stock_config()
@@ -2436,7 +2435,7 @@ def save_stock_api_keys(client_id: str, client_secret: str) -> Dict[str, Any]:
     )
 
 
-@eel.expose
+@rpc.expose
 def add_stock_group(name: str) -> Dict[str, Any]:
     """Create unique group ID g_<timestamp>, add to groups, set as active, save config."""
     clean_name = (name or "").strip()
@@ -2466,7 +2465,7 @@ def add_stock_group(name: str) -> Dict[str, Any]:
     }
 
 
-@eel.expose
+@rpc.expose
 def rename_stock_group(group_id: str, new_name: str) -> Dict[str, Any]:
     """Rename specified group, save config, return success."""
     clean_name = (new_name or "").strip()
@@ -2489,7 +2488,7 @@ def rename_stock_group(group_id: str, new_name: str) -> Dict[str, Any]:
     }
 
 
-@eel.expose
+@rpc.expose
 def remove_stock_group(group_id: str) -> Dict[str, Any]:
     """Prevent deleting the last group. If deleting active group, switch active. Remove group, save config."""
     conf = load_stock_config()
@@ -2525,7 +2524,7 @@ def remove_stock_group(group_id: str) -> Dict[str, Any]:
     }
 
 
-@eel.expose
+@rpc.expose
 def set_active_stock_group(group_id: str) -> Dict[str, Any]:
     """Set active_group_id = group_id, save config, return success."""
     conf = load_stock_config()
@@ -2538,7 +2537,7 @@ def set_active_stock_group(group_id: str) -> Dict[str, Any]:
     return {"success": True, "active_group_id": group_id}
 
 
-@eel.expose
+@rpc.expose
 def add_stock_symbol(code: str, name: str, market: str, group_id: Optional[str] = None) -> Dict[str, Any]:
     """Adds a new stock symbol to watchlist pool and specific group."""
     clean_code = (code or "").strip().upper()
@@ -2590,7 +2589,7 @@ def add_stock_symbol(code: str, name: str, market: str, group_id: Optional[str] 
     }
 
 
-@eel.expose
+@rpc.expose
 def remove_stock_symbol(code: str, group_id: Optional[str] = None) -> Dict[str, Any]:
     """Removes a stock symbol from group, and from watchlist pool if not in any group."""
     clean_code = (code or "").strip().upper()
@@ -2630,7 +2629,7 @@ def remove_stock_symbol(code: str, group_id: Optional[str] = None) -> Dict[str, 
     }
 
 
-@eel.expose
+@rpc.expose
 def reorder_stock_group_codes(group_id: str, ordered_codes: List[str]) -> Dict[str, Any]:
     """Reorders stock symbol codes within the specified group and persists config."""
     if not isinstance(ordered_codes, list):
@@ -2673,7 +2672,7 @@ def reorder_stock_group_codes(group_id: str, ordered_codes: List[str]) -> Dict[s
     }
 
 
-@eel.expose
+@rpc.expose
 def search_stock_master(query: str) -> List[Dict[str, Any]]:
     """Searches stock master list by name or ticker using smart relevance scoring."""
     q = (query or "").strip().lower()
@@ -2722,7 +2721,7 @@ def search_stock_master(query: str) -> List[Dict[str, Any]]:
     return results
 
 
-@eel.expose
+@rpc.expose
 def refresh_stock_data() -> Dict[str, Any]:
     """Forces immediate FX and price quotes refresh without duplicate REST calls."""
     conf = load_stock_config()

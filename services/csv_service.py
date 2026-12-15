@@ -7,7 +7,7 @@ CSV / TSV / 테이블 데이터 뷰어 백엔드 서비스 모듈
 import os
 import csv
 import io
-import eel
+from core import rpc
 
 
 def _detect_encoding_and_read(file_path):
@@ -88,7 +88,7 @@ def _parse_csv_lines(text, delimiter=None):
     return headers, normalized_rows, delimiter
 
 
-@eel.expose
+@rpc.expose
 def select_and_read_csv_file():
     """탐색기 파일 대화상자를 열어 CSV/TSV 파일을 읽고 파싱된 데이터 반환"""
     try:
@@ -119,7 +119,7 @@ def select_and_read_csv_file():
         return {'status': 'error', 'message': f'파일 선택 중 오류 발생: {str(e)}'}
 
 
-@eel.expose
+@rpc.expose
 def read_csv_from_path(file_path, forced_encoding='auto', forced_delimiter='auto'):
     """지정된 파일 경로에서 CSV를 읽어 파싱하여 반환"""
     try:
@@ -158,7 +158,7 @@ def read_csv_from_path(file_path, forced_encoding='auto', forced_delimiter='auto
         return {'status': 'error', 'message': f'CSV 파일 읽기 실패: {str(e)}'}
 
 
-@eel.expose
+@rpc.expose
 def parse_raw_csv_text(raw_text, forced_delimiter='auto'):
     """클립보드 또는 드롭된 원시 텍스트를 CSV로 파싱"""
     try:
@@ -184,7 +184,7 @@ def parse_raw_csv_text(raw_text, forced_delimiter='auto'):
         return {'status': 'error', 'message': f'텍스트 파싱 실패: {str(e)}'}
 
 
-@eel.expose
+@rpc.expose
 def export_csv_to_excel(headers, rows, default_filename='export.xlsx'):
     """
     현재 테이블 데이터(headers, rows)를 스타일링된 Excel(.xlsx) 파일로 내보내기
@@ -307,7 +307,7 @@ def export_csv_to_excel(headers, rows, default_filename='export.xlsx'):
         return {'status': 'error', 'message': f'Excel 저장 실패: {str(e)}'}
 
 
-@eel.expose
+@rpc.expose
 def save_csv_to_file(raw_content, default_filename='export.csv'):
     """파일 저장 대화상자를 열어 CSV 텍스트를 파일로 저장 (UTF-8 with BOM for Excel)"""
     try:

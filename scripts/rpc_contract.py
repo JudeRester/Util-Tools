@@ -100,6 +100,15 @@ def _rel(path: Path, root: Path) -> str:
     return path.relative_to(root).as_posix()
 
 
+# core.rpc 이음새 구현(core/rpc.py, core/rpc_<adapter>.py)은 RPC 표면의 '사용처'가 아니라 구현이다.
+# 내부의 eel.expose(name)(func), getattr(eel, "_websockets") 같은 코드가 공개/푸시로 오탐되므로 제외한다.
+_SEAM_FILE_RE = re.compile(r"^core/rpc(_\w+)?\.py$")
+
+
+def _is_seam_file(rel: str) -> bool:
+    return bool(_SEAM_FILE_RE.match(rel))
+
+
 # ---------------------------------------------------------------------------
 # Python 수집 (AST)
 # ---------------------------------------------------------------------------
@@ -145,6 +154,8 @@ def collect_python(root: Path) -> Dict[str, Any]:
 
     for path in _iter_python_files(root):
         rel = _rel(path, root)
+        if _is_seam_file(rel):
+            continue
         try:
             tree = ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
         except (SyntaxError, UnicodeDecodeError) as exc:

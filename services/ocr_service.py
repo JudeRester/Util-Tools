@@ -23,7 +23,7 @@ from typing import List, Dict, Any, Optional, Tuple
 
 from bottle import BaseRequest, request, response
 from PIL import Image
-import eel
+from core import rpc
 import winocr
 from winrt.windows.media.ocr import OcrEngine
 from winrt.windows.globalization import Language
@@ -679,7 +679,7 @@ def _save_ocr_history_record(
 # ==============================================================================
 # 5. Bottle 엔드포인트 (썸네일 & Source Transport API)
 # ==============================================================================
-@eel.btl.route("/api/ocr/thumb/<thumb_id:int>")
+@rpc.http_route("/api/ocr/thumb/<thumb_id:int>")
 def get_ocr_thumbnail(thumb_id: int):
     """
     디스크에 저장된 OCR 썸네일 이미지 스트리밍
@@ -687,11 +687,11 @@ def get_ocr_thumbnail(thumb_id: int):
     file_name = f"thumb_{thumb_id}.jpg"
     file_path = os.path.join(OCR_THUMBS_DIR, file_name)
     if not os.path.exists(file_path):
-        return eel.btl.HTTPError(404, "Thumbnail not found")
-    return eel.btl.static_file(file_name, root=OCR_THUMBS_DIR)
+        return rpc.http_error(404, "Thumbnail not found")
+    return rpc.static_file(file_name, root=OCR_THUMBS_DIR)
 
 
-@eel.btl.route("/api/ocr/source/<source_id>/preview")
+@rpc.http_route("/api/ocr/source/<source_id>/preview")
 def get_ocr_source_preview(source_id: str):
     """
     source_id에 해당하는 원본 이미지 바이너리 프리뷰 스트리밍
@@ -724,7 +724,7 @@ def get_ocr_source_preview(source_id: str):
     if src.source_type == "file" and src.file_path and os.path.exists(src.file_path):
         dirname = os.path.dirname(os.path.abspath(src.file_path))
         filename = os.path.basename(src.file_path)
-        return eel.btl.static_file(filename, root=dirname)
+        return rpc.static_file(filename, root=dirname)
     elif src.image_bytes:
         mime = f"image/{fmt.lower()}" if fmt.lower() in ("png", "jpeg", "webp", "bmp") else "image/png"
         response.content_type = mime
@@ -733,7 +733,7 @@ def get_ocr_source_preview(source_id: str):
         return _json_error_response(404, "SOURCE_EXPIRED", "이미지 바이너리를 찾을 수 없습니다.")
 
 
-@eel.btl.route("/api/ocr/source", method=["POST", "OPTIONS"])
+@rpc.http_route("/api/ocr/source", method=["POST", "OPTIONS"])
 def handle_ocr_source_upload():
     """
     로컬 HTTP Binary Multipart Transport 엔드포인트
@@ -835,7 +835,7 @@ def handle_ocr_source_upload():
             return _json_error_response(500, "OCR_FAILED", f"OCR 처리 중 오류가 발생했습니다: {err_msg}")
 
 
-@eel.btl.route("/api/ocr/source/<source_id>", method=["DELETE"])
+@rpc.http_route("/api/ocr/source/<source_id>", method=["DELETE"])
 def delete_ocr_source_endpoint(source_id: str):
     if not _is_safe_local_request(require_token=True):
         return _json_error_response(403, "INVALID_SESSION", "접근이 거부되었습니다.")
@@ -848,7 +848,7 @@ def delete_ocr_source_endpoint(source_id: str):
 # ==============================================================================
 # 6. Eel RPC Expose 함수 목록
 # ==============================================================================
-@eel.expose
+@rpc.expose
 def open_ocr_file_dialog() -> Dict[str, Any]:
     """
     백엔드 네이티브 Windows 파일 선택 대화상자(tkinter)
@@ -898,7 +898,7 @@ def open_ocr_file_dialog() -> Dict[str, Any]:
         return {"status": "error", "error_code": error_code, "message": err_msg, "error": err_msg}
 
 
-@eel.expose
+@rpc.expose
 def recognize_ocr_source(
     source_id: str,
     lang: str = "ko",
@@ -971,26 +971,26 @@ def recognize_ocr_source(
         return {"success": False, "error_code": error_code, "error": err_msg}
 
 
-@eel.expose
+@rpc.expose
 def clear_ocr_sources() -> Dict[str, Any]:
     """Source Registry 내 모든 소스 메모리 해제"""
     _source_registry.clear()
     return {"success": True}
 
 
-@eel.expose
+@rpc.expose
 def get_ocr_capabilities() -> Dict[str, Any]:
     """프론트엔드에 Windows OCR 엔진 및 언어 지원 상태 반환"""
     return check_ocr_capabilities()
 
 
-@eel.expose
+@rpc.expose
 def get_ocr_session_token() -> str:
     """프론트엔드에 프로세스 범위 격리 세션 토큰 반환"""
     return OCR_SESSION_TOKEN
 
 
-@eel.expose
+@rpc.expose
 def recognize_ocr_base64(
     base64_data: str,
     roi: Optional[Dict[str, Any]] = None,
@@ -1066,7 +1066,7 @@ def recognize_ocr_base64(
         return {"success": False, "error": f"OCR 처리 중 오류가 발생했습니다: {str(e)}"}
 
 
-@eel.expose
+@rpc.expose
 def recognize_ocr_file(
     file_path: str,
     roi: Optional[Dict[str, Any]] = None,
@@ -1135,7 +1135,7 @@ def recognize_ocr_file(
         return {"success": False, "error": f"파일 OCR 처리 중 오류가 발생했습니다: {str(e)}"}
 
 
-@eel.expose
+@rpc.expose
 def get_ocr_history(limit: int = 50) -> List[Dict[str, Any]]:
     """OCR 인식 이력 목록 조회"""
     conn = get_db_connection()
@@ -1170,7 +1170,7 @@ def get_ocr_history(limit: int = 50) -> List[Dict[str, Any]]:
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def delete_ocr_history(history_id: int) -> Dict[str, Any]:
     """특정 OCR 히스토리 및 디스크 썸네일 삭제"""
     conn = get_db_connection()
@@ -1192,7 +1192,7 @@ def delete_ocr_history(history_id: int) -> Dict[str, Any]:
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def clear_ocr_history() -> Dict[str, Any]:
     """모든 OCR 히스토리 및 썸네일 파일 완전 삭제"""
     conn = get_db_connection()

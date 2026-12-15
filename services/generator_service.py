@@ -4,7 +4,7 @@
 """
 import random
 import json
-import eel
+from core import rpc
 
 DEFAULT_GENERATORS = [
     {
@@ -154,7 +154,7 @@ return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');"""
 from services.db_service import get_db_connection
 
 
-@eel.expose
+@rpc.expose
 def get_generators():
     """등록된 생성기 목록 반환 (SQLite 중앙 DB 조회)"""
     try:
@@ -225,7 +225,7 @@ def get_generators():
         return {"status": "error", "message": str(e), "data": DEFAULT_GENERATORS}
 
 
-@eel.expose
+@rpc.expose
 def save_generators(generators_list):
     """생성기 목록 저장 (SQLite 트랜잭션 동기화)"""
     if not isinstance(generators_list, list):
@@ -272,7 +272,7 @@ def save_generators(generators_list):
         return {"status": "error", "message": f"저장 실패: {str(e)}"}
 
 
-@eel.expose
+@rpc.expose
 def reset_default_generators():
     """기본 생성기 템플릿으로 복원"""
     default_copy = [g.copy() for g in DEFAULT_GENERATORS]

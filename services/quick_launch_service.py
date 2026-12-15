@@ -5,7 +5,7 @@ import os
 import subprocess
 import webbrowser
 import datetime
-import eel
+from core import rpc
 from services.db_service import get_db_connection
 
 DEFAULT_QUICK_LAUNCH = [
@@ -19,7 +19,7 @@ DEFAULT_QUICK_LAUNCH = [
 ]
 
 
-@eel.expose
+@rpc.expose
 def get_quick_launch_items():
     """저장된 빠른 실행 항목 목록 불러오기 (SQLite 조회, 없으면 기본값 삽입 후 반환)"""
     try:
@@ -82,7 +82,7 @@ def get_quick_launch_items():
         return {"status": "error", "message": str(e), "data": DEFAULT_QUICK_LAUNCH}
 
 
-@eel.expose
+@rpc.expose
 def save_quick_launch_items(items):
     """빠른 실행 항목 목록 저장하기 (SQLite 트랜잭션 동기화)"""
     try:
@@ -129,7 +129,7 @@ def save_quick_launch_items(items):
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def execute_quick_launch_item(item):
     try:
         item_type = item.get("type") or item.get("category", "cmd")

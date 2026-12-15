@@ -2,10 +2,10 @@
 Tkinter 기반 파일/폴더 선택 대화상자(Dialog) 서비스 모듈
 """
 import os
-import eel
+from core import rpc
 
 
-@eel.expose
+@rpc.expose
 def select_folder_dialog():
     """폴더 선택 대화상자 열기 (tkinter)"""
     try:
@@ -26,7 +26,7 @@ def select_folder_dialog():
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def select_file_dialog():
     """실행할 파일 선택 대화상자 열기 (tkinter)"""
     try:
@@ -53,7 +53,7 @@ def select_file_dialog():
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def select_audio_files_dialog():
     """전사할 오디오 파일(복수 선택 지원) 대화상자 열기 (tkinter)"""
     try:

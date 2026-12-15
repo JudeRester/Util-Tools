@@ -5,7 +5,7 @@ import os
 import threading
 from PIL import Image, ImageDraw
 import pystray
-import eel
+from core import rpc
 from core.paths import ICON_PATH, BUNDLE_DIR, BROWSER_PROFILE_DIR
 
 
@@ -87,7 +87,7 @@ class TrayManager:
     def open_or_show_window(self):
         """창 열기 또는 다시 띄우기"""
         try:
-            eel.show('index.html')
+            rpc.show('index.html')
         except Exception:
             pass
 
@@ -114,18 +114,11 @@ class TrayManager:
                 print(f"[TrayManager] on_exit callback exception: {e}")
 
     def run_eel_server(self):
-        """Eel 웹 서버 구동"""
+        """프론트엔드 서버 구동 (core.rpc 어댑터가 브라우저 대체 순서를 처리)"""
         try:
-            eel.start('index.html', **self.start_options)
-        except EnvironmentError:
-            try:
-                self.start_options['mode'] = 'edge'
-                eel.start('index.html', **self.start_options)
-            except Exception:
-                self.start_options['mode'] = 'default'
-                eel.start('index.html', **self.start_options)
+            rpc.start('index.html', **self.start_options)
         except Exception as e:
-            print(f"Eel 종료/오류: {e}")
+            print(f"프론트엔드 서버 종료/오류: {e}")
 
     def start(self):
         """서버 스레드 및 트레이 아이콘 메시지 루프를 백그라운드로 비차단 시작"""

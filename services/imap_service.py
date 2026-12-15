@@ -27,7 +27,7 @@ import urllib.parse
 import urllib.error
 from typing import Dict, Any, List, Optional
 
-import eel
+from core import rpc
 from core.paths import APP_DIR, DATA_DIR, EMAILS_DIR
 from core.logger import log_event
 from services.db_service import get_db_connection
@@ -356,7 +356,7 @@ def _get_valid_google_access_token(account_cfg: Dict[str, Any], force_refresh: b
     return new_access_token
 
 
-@eel.expose
+@rpc.expose
 def start_google_oauth_flow(client_id: str, client_secret: str, username: str = "") -> Dict[str, Any]:
     """
     Google OAuth 2.0 Desktop Loopback + PKCE 브라우저 인증 수행 후 토큰 저장 및 사서함 폴더 목록 반환
@@ -674,7 +674,7 @@ def _connect_and_auth_imap(
         raise
 
 
-@eel.expose
+@rpc.expose
 def test_imap_connection(
     host: str,
     port: int,
@@ -736,7 +736,7 @@ def test_imap_connection(
         return {"status": "error", "message": f"서버 연결 실패: {str(conn_err)}"}
 
 
-@eel.expose
+@rpc.expose
 def get_imap_config() -> Dict[str, Any]:
     """저장된 최신 IMAP 계정 설정 조회"""
     try:
@@ -800,7 +800,7 @@ def get_imap_config() -> Dict[str, Any]:
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def save_imap_config(config: Dict[str, Any]) -> Dict[str, Any]:
     """IMAP 계정 설정 SQLite DB 저장"""
     try:
@@ -889,7 +889,7 @@ def save_imap_config(config: Dict[str, Any]) -> Dict[str, Any]:
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def cancel_imap_sync() -> Dict[str, Any]:
     """진행 중인 IMAP 동기화 취소 요청"""
     global _sync_cancel_requested
@@ -897,7 +897,7 @@ def cancel_imap_sync() -> Dict[str, Any]:
     return {"status": "success"}
 
 
-@eel.expose
+@rpc.expose
 def start_imap_sync(options: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """
     백그라운드 스레드에서 IMAP 메일 다운로드 및 단방향 아카이빙 실행
@@ -1223,8 +1223,7 @@ def _run_imap_sync_worker(options: Dict[str, Any]):
 def _notify_sync_progress(current: int, total: int, subject: str, percent: int):
     """Eel IPC를 통한 프론트엔드 진행률 알림"""
     try:
-        if hasattr(eel, 'on_imap_sync_progress'):
-            eel.on_imap_sync_progress(current, total, subject, percent)()
+        rpc.emit("on_imap_sync_progress", current, total, subject, percent)
     except Exception:
         pass
 
@@ -1232,8 +1231,7 @@ def _notify_sync_progress(current: int, total: int, subject: str, percent: int):
 def _notify_sync_complete(result: Dict[str, Any]):
     """Eel IPC를 통한 완료 알림"""
     try:
-        if hasattr(eel, 'on_imap_sync_complete'):
-            eel.on_imap_sync_complete(result)()
+        rpc.emit("on_imap_sync_complete", result)
     except Exception:
         pass
 
@@ -1241,8 +1239,7 @@ def _notify_sync_complete(result: Dict[str, Any]):
 def _notify_sync_error(message: str):
     """Eel IPC를 통한 오류 알림"""
     try:
-        if hasattr(eel, 'on_imap_sync_error'):
-            eel.on_imap_sync_error(message)()
+        rpc.emit("on_imap_sync_error", message)
 
     except Exception:
         pass

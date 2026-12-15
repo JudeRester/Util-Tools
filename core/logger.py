@@ -12,7 +12,7 @@ import traceback
 import datetime
 import threading
 from collections import deque
-import eel
+from core import rpc
 
 # 원본 표준 출력/에러 스트림 보존 (재귀 호출 방지 및 터미널 동시 출력용)
 _orig_stdout = sys.__stdout__ if sys.__stdout__ is not None else sys.stdout
@@ -32,13 +32,13 @@ def _get_current_time():
 def _broadcast_to_frontend(log_entry):
     """프론트엔드로 로그 전송 (Eel 연결 시도, 실패 시 무시)"""
     try:
-        if hasattr(eel, 'on_backend_log'):
-            eel.on_backend_log(
-                log_entry['level'],
-                log_entry['category'],
-                log_entry['message'],
-                log_entry.get('details', '')
-            )
+        rpc.emit(
+            'on_backend_log',
+            log_entry['level'],
+            log_entry['category'],
+            log_entry['message'],
+            log_entry.get('details', '')
+        )
     except Exception:
         # 프론트엔드가 아직 로드되지 않았거나 연결이 닫힌 경우 무시
         pass
@@ -264,7 +264,7 @@ def setup_logger():
     log_info("System", "Utility Toolkit 백엔드 로깅 파이프라인 초기화 완료")
 
 
-@eel.expose
+@rpc.expose
 def get_backend_system_logs():
     """프론트엔드 부팅 시 지금까지 쌓인 백엔드 로그 목록 반환"""
     return list(_log_buffer)

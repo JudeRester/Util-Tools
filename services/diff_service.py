@@ -11,7 +11,7 @@ import os
 import re
 import difflib
 from typing import Dict, Any, List, Optional, Tuple
-import eel
+from core import rpc
 
 from core.paths import APP_DIR
 
@@ -111,7 +111,7 @@ def _compute_inline_tokens(
     return _merge_consecutive_parts(orig_parts), _merge_consecutive_parts(mod_parts)
 
 
-@eel.expose
+@rpc.expose
 def compute_text_diff(orig_text: str, mod_text: str, options: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """
     두 텍스트 간의 차이점을 계산하고 통계 및 행/인라인 토큰 구조 반환
@@ -297,7 +297,7 @@ def compute_text_diff(orig_text: str, mod_text: str, options: Optional[Dict[str,
         }
 
 
-@eel.expose
+@rpc.expose
 def select_and_read_diff_file(target_side: str = "orig") -> Dict[str, Any]:
     """파일 대화상자를 열어 텍스트/코드 파일을 읽어 반환"""
     try:
@@ -339,7 +339,7 @@ def select_and_read_diff_file(target_side: str = "orig") -> Dict[str, Any]:
         }
 
 
-@eel.expose
+@rpc.expose
 def get_diff_sample_texts() -> Dict[str, Any]:
     """테스트 및 데모용 샘플 코드/텍스트 반환"""
     orig_sample = '''def calculate_total_price(items, discount_rate=0.0):

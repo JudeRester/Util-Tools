@@ -7,7 +7,7 @@ from email import policy
 from email.parser import BytesParser
 import tkinter as tk
 from tkinter import filedialog
-import eel
+from core import rpc
 from core.paths import APP_DIR, DATA_DIR, EMAILS_DIR
 from services.db_service import get_db_connection, clean_subject as db_clean_subject
 
@@ -126,7 +126,7 @@ def _parse_eml_bytes(raw_bytes, source_filename=""):
 # Eel Exposed API 함수들 (SQLite 엔진 기반)
 # ==========================================
 
-@eel.expose
+@rpc.expose
 def get_emails_chunk(offset=0, limit=300):
     """
     이메일 목록 청크(Chunk) 분할 조회 API (IPC 패킷 과부하 및 웹소켓 프레임 버퍼 오버플로우 방지)
@@ -193,7 +193,7 @@ def get_emails_chunk(offset=0, limit=300):
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def get_all_emails_summary():
     """이메일 목록 렌더링용 가벼운 메타데이터 요약본 반환 (SQLite 고속 인덱스 조회)"""
     conn = get_db_connection()
@@ -243,7 +243,7 @@ def get_all_emails_summary():
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def get_email_detail(email_id):
     """선택된 특정 이메일 1건의 전체 본문(HTML/텍스트) 반환 (Lazy Loading)"""
     if not email_id:
@@ -422,7 +422,7 @@ def _extract_attachments_for_email(email_id):
     return []
 
 
-@eel.expose
+@rpc.expose
 def open_email_attachment(email_id, attachment_index=0, filename=None):
     """선택된 첨부파일을 임시 폴더에 추출한 후 Windows 기본 연결 프로그램으로 즉시 실행"""
     try:
@@ -460,7 +460,7 @@ def open_email_attachment(email_id, attachment_index=0, filename=None):
         return {"status": "error", "message": f"첨부파일 열기 실패: {str(e)}"}
 
 
-@eel.expose
+@rpc.expose
 def save_email_attachment_dialog(email_id, attachment_index=0, filename=None):
     """첨부파일 1건 다른 이름으로 저장 (Tkinter 파일 저장 대화상자)"""
     try:
@@ -508,7 +508,7 @@ def save_email_attachment_dialog(email_id, attachment_index=0, filename=None):
         return {"status": "error", "message": f"첨부파일 저장 실패: {str(e)}"}
 
 
-@eel.expose
+@rpc.expose
 def save_all_email_attachments_dialog(email_id):
     """메일에 포함된 모든 첨부파일을 지정한 폴더에 일괄 저장"""
     try:
@@ -551,7 +551,7 @@ def save_all_email_attachments_dialog(email_id):
         return {"status": "error", "message": f"일괄 저장 실패: {str(e)}"}
 
 
-@eel.expose
+@rpc.expose
 def get_email_categories():
     """현재 사용 중인 카테고리 목록 반환"""
     categories = set(DEFAULT_CATEGORIES)
@@ -568,7 +568,7 @@ def get_email_categories():
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def import_eml_files_dialog():
     """Tkinter 파일 다이얼로그를 통해 여러 EML 파일을 선택하여 SQLite DB에 추가"""
     root = tk.Tk()
@@ -591,7 +591,7 @@ def import_eml_files_dialog():
 
     if total > 1:
         try:
-            eel.on_eml_import_progress(0, total, "가져오기 준비 중...", 0)()
+            rpc.emit("on_eml_import_progress", 0, total, "가져오기 준비 중...", 0)
         except Exception:
             pass
     
@@ -641,10 +641,10 @@ def import_eml_files_dialog():
         if total > 1:
             pct = int((idx / total) * 100)
             try:
-                eel.on_eml_import_progress(idx, total, filename, pct)()
+                rpc.emit("on_eml_import_progress", idx, total, filename, pct)
             except Exception:
                 pass
-            eel.sleep(0.002)
+            rpc.sleep(0.002)
             
     if records:
         conn = get_db_connection()
@@ -672,7 +672,7 @@ def import_eml_files_dialog():
         return {"success": False, "message": "유효한 EML 파일을 가져오지 못했습니다."}
 
 
-@eel.expose
+@rpc.expose
 def import_eml_folder_dialog():
     """폴더 내의 모든 .eml 파일을 재귀적으로 탐색하여 일괄 SQLite DB에 등록 (프로그레스 지원)"""
     root = tk.Tk()
@@ -700,7 +700,7 @@ def import_eml_folder_dialog():
     records = []
 
     try:
-        eel.on_eml_import_progress(0, total, f"총 {total}개 파일 검색 완료, 등록 시작...", 0)()
+        rpc.emit("on_eml_import_progress", 0, total, f"총 {total}개 파일 검색 완료, 등록 시작...", 0)
     except Exception:
         pass
     
@@ -747,10 +747,10 @@ def import_eml_folder_dialog():
             
         pct = int((idx / total) * 100)
         try:
-            eel.on_eml_import_progress(idx, total, filename, pct)()
+            rpc.emit("on_eml_import_progress", idx, total, filename, pct)
         except Exception:
             pass
-        eel.sleep(0.002)
+        rpc.sleep(0.002)
             
     if records:
         conn = get_db_connection()
@@ -778,7 +778,7 @@ def import_eml_folder_dialog():
         return {"success": False, "message": "EML 파일을 불러오지 못했습니다."}
 
 
-@eel.expose
+@rpc.expose
 def import_eml_raw_text(filename, raw_content, custom_category=None):
     """드래그 앤 드롭 또는 브라우저 파일 리더로 읽은 텍스트/바이트 직접 파싱 및 SQLite 저장"""
     try:
@@ -860,7 +860,7 @@ def import_eml_raw_text(filename, raw_content, custom_category=None):
         return {"success": False, "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def update_email_category(email_id, new_category):
     """이메일 카테고리 변경"""
     cat = (new_category or "기타").strip() or "기타"
@@ -878,7 +878,7 @@ def update_email_category(email_id, new_category):
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def delete_email(email_id):
     """이메일 삭제 및 원본 EML 파일 제거"""
     conn = get_db_connection()
@@ -905,7 +905,7 @@ def delete_email(email_id):
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def clear_all_emails():
     """전체 이메일 목록 비우기 및 디스크 파일 정리"""
     conn = get_db_connection()
@@ -928,7 +928,7 @@ def clear_all_emails():
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def open_eml_in_os(email_id):
     """원본 EML 파일을 Windows 기본 메일 클라이언트(Outlook 등)로 열기"""
     if not email_id:

@@ -11,7 +11,7 @@ import time
 import urllib.request
 import urllib.parse
 import datetime
-import eel
+from core import rpc
 from core.paths import CALENDAR_CONFIG_PATH as CALENDAR_CONFIG_FILE, CALENDAR_CONFIG_EXAMPLE_PATH as CALENDAR_CONFIG_EXAMPLE_FILE
 import core.logger
 from services import db_service
@@ -203,7 +203,7 @@ def parse_ics_content(ics_text, calendar_info):
     return events
 
 
-@eel.expose
+@rpc.expose
 def get_calendar_config():
     """캘린더 설정 목록 불러오기"""
     try:
@@ -257,7 +257,7 @@ def _merge_reminders_and_sort(events):
     return events
 
 
-@eel.expose
+@rpc.expose
 def save_calendar_config(config):
     """캘린더 설정 저장하기 (로컬 calendar_config.json)"""
     try:
@@ -283,7 +283,7 @@ def save_calendar_config(config):
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def get_cached_calendar_events():
     """SQLite 로컬 캐시에 저장된 캘린더 일정을 즉시 반환 (네트워크 대기 없음)"""
     try:
@@ -333,7 +333,7 @@ def get_cached_calendar_events():
         return {"status": "error", "message": str(e), "events": [], "fromCache": True}
 
 
-@eel.expose
+@rpc.expose
 def fetch_calendar_events(force_refresh=False):
     """구독된 모든 iCal URL에서 일정을 가져와 합산 반환 (성공 시 로컬 캐시 갱신, 실패 시 캐시 폴백)"""
     try:
@@ -415,7 +415,7 @@ def fetch_calendar_events(force_refresh=False):
         return {"status": "error", "message": str(e), "events": []}
 
 
-@eel.expose
+@rpc.expose
 def set_event_reminder(event_uid, calendar_name, title, start_datetime, reminder_minutes=10):
     """개별 일정에 대한 시작 N분 전 알림 설정 (기본 10분)"""
     try:
@@ -434,7 +434,7 @@ def set_event_reminder(event_uid, calendar_name, title, start_datetime, reminder
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def delete_event_reminder(event_uid):
     """개별 일정 알림 해제"""
     try:
@@ -445,7 +445,7 @@ def delete_event_reminder(event_uid):
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def get_event_reminders():
     """모든 알림 설정 목록 조회"""
     try:
@@ -503,14 +503,14 @@ def _reminder_daemon_worker():
 
                         # 2. Eel 웹 프론트엔드 실시간 알림 통지
                         try:
-                            eel.on_calendar_reminder_triggered({
+                            rpc.emit("on_calendar_reminder_triggered", {
                                 "event_uid": r["event_uid"],
                                 "title": title,
                                 "calendar_name": cal_name,
                                 "start_datetime": start_str,
                                 "time_display": time_display,
                                 "reminder_minutes": remind_min
-                            })()
+                            })
                         except Exception:
                             pass
 

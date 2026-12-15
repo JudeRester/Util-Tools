@@ -10,7 +10,7 @@ import io
 import json
 import zipfile
 import datetime
-import eel
+from core import rpc
 from core.paths import APP_DIR, BUNDLE_DIR, DATA_DIR, DB_PATH
 from services.db_service import get_db_connection
 import core.logger
@@ -111,7 +111,7 @@ def _format_file_size(size_in_bytes: int) -> str:
         return f"{size_in_bytes / (1024 * 1024):.1f} MB"
 
 
-@eel.expose
+@rpc.expose
 def get_registered_backup_modules():
     """현재 등록된 모든 데이터 모듈 정보 및 각 모듈별 저장 항목 수 반환"""
     modules_info = []
@@ -220,7 +220,7 @@ def _build_export_payload(selected_keys):
     return export_payload
 
 
-@eel.expose
+@rpc.expose
 def export_toolkit_data(selected_keys=None):
     """
     [하위 호환 및 클립보드 복사용]
@@ -238,7 +238,7 @@ def export_toolkit_data(selected_keys=None):
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def export_toolkit_to_file(selected_keys=None, preferred_format="json"):
     """
     [Zero-Memory 백엔드 직접 파일 저장]
@@ -304,7 +304,7 @@ def export_toolkit_to_file(selected_keys=None, preferred_format="json"):
         return {"status": "error", "message": f"백업 파일 저장 실패: {str(e)}"}
 
 
-@eel.expose
+@rpc.expose
 def pick_backup_file_and_get_summary():
     """
     [Zero-Memory 백엔드 파일 열기 및 요약 분석]
@@ -624,7 +624,7 @@ def _execute_restore_payload(incoming_data, selected_keys=None, mode="replace"):
     return restored_keys, errors
 
 
-@eel.expose
+@rpc.expose
 def restore_toolkit_from_file(file_path: str, selected_keys: list = None, mode: str = "replace"):
     """
     [Zero-Memory 백엔드 파일 직접 복원]
@@ -666,7 +666,7 @@ def restore_toolkit_from_file(file_path: str, selected_keys: list = None, mode: 
         return {"status": "error", "message": f"복원 실패: {str(e)}"}
 
 
-@eel.expose
+@rpc.expose
 def import_toolkit_data(import_payload, selected_keys=None, mode="replace"):
     """
     [기존 호환용 인메모리 / 텍스트 붙여넣기 복원]

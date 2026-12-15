@@ -13,7 +13,7 @@ import urllib.request
 import json
 import ctypes
 from ctypes import wintypes
-import eel
+from core import rpc
 from core.paths import APP_DIR, APP_VERSION
 import core.logger
 
@@ -137,7 +137,7 @@ def _get_hardware_info():
     return hw_info
 
 
-@eel.expose
+@rpc.expose
 def get_system_info():
     """현재 시스템 사양, 하드웨어(CPU/RAM/GPU/Storage) 및 로컬/공인 IP 조회"""
     try:
@@ -173,7 +173,7 @@ def get_system_info():
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def get_current_timestamp():
     """현재 날짜 및 시간 반환"""
     now = datetime.datetime.now()
@@ -187,7 +187,7 @@ def get_current_timestamp():
     }
 
 
-@eel.expose
+@rpc.expose
 def check_network_ping(host="8.8.8.8"):
     """네트워크 Ping 테스트"""
     try:
@@ -229,7 +229,7 @@ _last_idle_time = 0
 _last_kernel_time = 0
 _last_user_time = 0
 
-@eel.expose
+@rpc.expose
 def get_system_metrics():
     """실시간 CPU 및 RAM 사용률 조회 (ctypes 기반 초경량 논블로킹)"""
     global _last_idle_time, _last_kernel_time, _last_user_time
@@ -274,7 +274,7 @@ def get_system_metrics():
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def open_main_window():
     """트레이 관리자를 통해 메인 애플리케이션 창 열기/활성화"""
     try:
@@ -288,7 +288,7 @@ def open_main_window():
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def shutdown_app():
     """
     백엔드 서버 및 시스템 트레이 프로세스 완전 종료
@@ -309,7 +309,7 @@ def shutdown_app():
     return {"status": "success", "message": "애플리케이션과 백엔드 서버를 완전히 종료합니다."}
 
 
-@eel.expose
+@rpc.expose
 def restart_app():
     """
     백엔드 서버 및 애플리케이션 즉시 재시작 (파이썬 코드 변경 사항 실시간 반영)

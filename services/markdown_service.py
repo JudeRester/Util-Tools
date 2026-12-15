@@ -4,7 +4,7 @@ Markdown 파일 뷰어 및 에디터 백엔드 서비스 모듈
 - 파일 열기 및 저장 대화상자 (Tkinter)
 """
 import os
-import eel
+from core import rpc
 
 
 def _detect_encoding_and_read(file_path):
@@ -24,7 +24,7 @@ def _detect_encoding_and_read(file_path):
     return raw_bytes.decode('utf-8', errors='replace'), 'utf-8 (fallback)'
 
 
-@eel.expose
+@rpc.expose
 def select_and_read_markdown_file():
     """탐색기 파일 대화상자를 열어 Markdown/텍스트 파일을 읽고 내용 반환"""
     try:
@@ -54,7 +54,7 @@ def select_and_read_markdown_file():
         return {'status': 'error', 'message': f'파일 선택 중 오류 발생: {str(e)}'}
 
 
-@eel.expose
+@rpc.expose
 def read_markdown_from_path(file_path):
     """지정된 파일 경로에서 Markdown 텍스트를 읽어 반환"""
     try:
@@ -77,7 +77,7 @@ def read_markdown_from_path(file_path):
         return {'status': 'error', 'message': f'Markdown 파일 읽기 실패: {str(e)}'}
 
 
-@eel.expose
+@rpc.expose
 def save_markdown_to_file(raw_content, default_filename='document.md'):
     """파일 저장 대화상자를 열어 Markdown 텍스트를 파일로 저장 (UTF-8)"""
     try:
