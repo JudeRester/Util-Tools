@@ -187,6 +187,7 @@ env_isolation.bootstrap()
 - **거부**: 알 수 없는 id, 불리언이 아닌 값, 핵심 모듈 끄기, 충돌하는 요청은 `invalid_module_settings` 로 거부하고 파일을 바꾸지 않는다.
 - **적용 시점**: 재시작 후 적용된다. 응답의 `pending_restart`(`required`, `will_enable`, `will_disable`, `enabled_after`)로 "재시작 필요" 배지와 "지금 재시작" 버튼을 표시한다.
 - **테스트**: `tests/test_module_settings.py`(백엔드), `tests/test_frontend_module_manager.py`(헤드리스 Chrome).
+- **모달 Esc 닫기**: `web/js/app.js` 의 전역 `Escape` 리스너가 열려 있는 `.modal-overlay` 중 최상단 1개(z-index가 높은 순, 같으면 DOM 에서 나중 것)의 `.modal-close-btn` 을 클릭한다. `#app-dialog-modal` 이 열려 있거나(자체 핸들러가 Esc 를 처리) `#eml-progress-modal` 이 열려 있으면 아무것도 닫지 않는다. 닫기 버튼이 없는 모달은 건드리지 않는다. 테스트: `tests/test_frontend_modal_escape.py`.
 
 ---
 
