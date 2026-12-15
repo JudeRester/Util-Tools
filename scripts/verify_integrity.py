@@ -353,13 +353,33 @@ def verify_core_entrypoint(reporter: VerificationReporter) -> bool:
         return False
 
 
+def verify_module_manifests(reporter: VerificationReporter) -> bool:
+    """6단계: 모듈 매니페스트와 실제 파일(서비스/스크립트/패널)의 정합성 검사 (scripts/check_module.py)"""
+    t0 = time.perf_counter()
+    try:
+        import check_module
+        errors, warnings = check_module.check_modules(str(BASE_DIR))
+        duration_ms = (time.perf_counter() - t0) * 1000
+        details = "\n".join([f"오류: {e}" for e in errors] + [f"경고: {w}" for w in warnings])
+        if not errors:
+            import core.modules as module_loader
+            specs, _ = module_loader.discover(os.path.join(str(BASE_DIR), "modules"))
+            details = (f"{len(specs)} modules validated" + ("\n" + details if details else ""))
+        reporter.record_step(6, "Module Manifests & Files", not errors, duration_ms, details)
+        return not errors
+    except Exception as e:
+        duration_ms = (time.perf_counter() - t0) * 1000
+        reporter.record_step(6, "Module Manifests & Files", False, duration_ms, f"Manifest check failure: {e}")
+        return False
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Util-Tools Dynamic Code Integrity & Verification Harness",
         formatter_class=argparse.RawTextHelpFormatter
     )
     parser.add_argument("-v", "--verbose", action="store_true", help="Print details for every file inspected")
-    parser.add_argument("--step", type=int, choices=[1, 2, 3, 4, 5], help="Run only a specific verification step")
+    parser.add_argument("--step", type=int, choices=[1, 2, 3, 4, 5, 6], help="Run only a specific verification step")
     args = parser.parse_args()
 
     reporter = VerificationReporter(verbose=args.verbose)
@@ -380,6 +400,8 @@ def main():
             verify_css_syntax(reporter)
         elif args.step == 5:
             verify_core_entrypoint(reporter)
+        elif args.step == 6:
+            verify_module_manifests(reporter)
     else:
         # 전체 5단계 실행
         verify_python_syntax(py_files, reporter)
@@ -387,6 +409,7 @@ def main():
         verify_javascript_syntax(js_files, reporter)
         verify_css_syntax(reporter)
         verify_core_entrypoint(reporter)
+        verify_module_manifests(reporter)
 
     exit_code = reporter.print_summary()
     sys.exit(exit_code)
