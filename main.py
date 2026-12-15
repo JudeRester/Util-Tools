@@ -8,6 +8,7 @@ from core import rpc
 from core.paths import WEB_DIR, APP_DIR, BUNDLE_DIR, BROWSER_PROFILE_DIR
 import core.logger
 import core.lifecycle
+from core.single_instance import ENV_RESTARTING, RESTART_WAIT_SECONDS
 
 # 0. 백엔드 시스템 로거 초기화
 core.logger.setup_logger()
@@ -127,7 +128,9 @@ def main():
     # 0. 중복 실행 방지: Windows Named Semaphore 락 획득 검사
     from core.single_instance import get_single_instance
     single_inst = get_single_instance()
-    if not single_inst.acquire():
+    # 재시작으로 기동된 경우 이전 프로세스의 종료 정리가 끝날 때까지 기다린다.
+    restarting = os.environ.pop(ENV_RESTARTING, None) == "1"
+    if not single_inst.acquire(wait_seconds=RESTART_WAIT_SECONDS if restarting else 0.0):
         core.logger.log_warn("Lifecycle", "[Lifecycle] 프로그램이 이미 실행 중입니다. 기존 인스턴스를 활성화하고 프로세스를 종료합니다.")
         single_inst.activate_existing_window()
         sys.exit(0)

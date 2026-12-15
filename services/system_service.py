@@ -16,6 +16,7 @@ from ctypes import wintypes
 from core import rpc
 from core.paths import APP_DIR, APP_VERSION
 import core.logger
+from core.single_instance import ENV_RESTARTING
 
 
 
@@ -327,9 +328,14 @@ def restart_app():
                 entry_script = os.path.abspath(sys.argv[0]) if sys.argv and sys.argv[0] else os.path.join(APP_DIR, "main.py")
                 cmd = [sys.executable, entry_script] + sys.argv[1:]
 
+            # 새 프로세스는 이전 프로세스가 세마포어를 해제할 때까지 기다린 뒤 기동한다 (main.py 참고).
+            # 종료 요청보다 먼저 spawn 하는 이유: 이 스레드는 데몬이라 프로세스 종료와 함께 사라진다.
+            restart_env = dict(os.environ)
+            restart_env[ENV_RESTARTING] = "1"
             subprocess.Popen(
                 cmd,
                 cwd=APP_DIR,
+                env=restart_env,
                 creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
             )
             core.logger.log_event("info", "system", "신규 백엔드 프로세스 구동 완료")

@@ -4,10 +4,16 @@ Windows Named Semaphore(커널 동기화 객체)를 활용하여 백그라운드
 중복 실행 시 기존 실행 중인 창을 맨 앞으로 활성화합니다.
 """
 import sys
+import time
 import ctypes
 
 SEMAPHORE_NAME = "Local\\UtilTools_SingleInstance_Semaphore"
 ERROR_ALREADY_EXISTS = 183
+
+# 재시작으로 기동된 새 프로세스임을 알리는 환경 변수 (services/system_service.restart_app 이 설정)
+ENV_RESTARTING = "UTILTOOLS_RESTARTING"
+# 재시작 시 이전 프로세스가 세마포어를 해제할 때까지 기다리는 최대 시간(초)
+RESTART_WAIT_SECONDS = 20.0
 
 
 class SingleInstanceManager:
@@ -18,7 +24,7 @@ class SingleInstanceManager:
         self.handle = None
         self.is_already_running = False
 
-    def acquire(self) -> bool:
+    def _try_acquire(self) -> bool:
         """
         세마포어를 생성/획득하여 중복 실행 여부를 판별합니다.
         :return: True - 첫 번째 실행 인스턴스 (정상 진행 가능)
@@ -50,6 +56,20 @@ class SingleInstanceManager:
             # 예외 발생 시 안전하게 단독 실행으로 허용
             print(f"[SingleInstance] 세마포어 초기화 예외: {e}", file=sys.stderr)
             return True
+
+    def acquire(self, wait_seconds: float = 0.0, poll_interval: float = 0.1) -> bool:
+        """세마포어 획득을 시도한다. wait_seconds > 0 이면 그 시간 동안 재시도한다.
+
+        재시작 시에는 이전 프로세스가 종료 정리(WAL 체크포인트 후 세마포어 해제)를 마칠 때까지
+        새 프로세스가 기다려야 한다. 이전 프로세스가 먼저 해제하면 즉시 성공한다.
+        """
+        deadline = time.monotonic() + max(0.0, wait_seconds)
+        while True:
+            if self._try_acquire():
+                return True
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(poll_interval)
 
     def activate_existing_window(self):
         """이미 실행 중인 기존 프로세스의 윈도우를 찾아 맨 앞으로 복원/활성화"""
