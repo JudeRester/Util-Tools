@@ -22,8 +22,17 @@
       "ai_search.js"
     ],
     "panel": null,
-    "modals": null,
-    "events": []
+    "modals": "modules/ai_search/modals.html",
+    "events": [],
+    "eager": true,
+    "nav": {
+      "header_button": {
+        "onclick": "openAiSearchModal()",
+        "tooltip": "AI 문맥 검색 & 의미 유사도 비교 (단축키: Ctrl+K)",
+        "icon": "🧠",
+        "label": "AI 검색"
+      }
+    }
   },
   "widget_tab": null,
   "packages": [

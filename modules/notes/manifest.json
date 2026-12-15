@@ -19,8 +19,8 @@
     "scripts": [
       "notes.js"
     ],
-    "panel": null,
-    "modals": null,
+    "panel": "modules/notes/panel.html",
+    "modals": "modules/notes/modals.html",
     "events": [],
     "nav": {
       "label": "빠른 메모"

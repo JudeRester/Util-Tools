@@ -429,6 +429,39 @@ class TestRepositoryManifests(unittest.TestCase):
                 for script in spec_.frontend.get("scripts", []):
                     self.assertNotIn(f'src="js/{script}"', html, f"{spec_.id}: {script} 가 정적으로도 로드된다")
 
+    def test_modal_fragments_exist_and_are_not_duplicated_in_index_html(self):
+        import re
+        with open(_os.path.join(ROOT_DIR, "web", "index.html"), encoding="utf-8") as f:
+            html = f.read()
+        seen = {}
+        for spec_ in self.specs.values():
+            modals = spec_.frontend.get("modals")
+            if not modals:
+                continue
+            path = _os.path.join(ROOT_DIR, "web", *modals.split("/"))
+            self.assertTrue(_os.path.isfile(path), f"{spec_.id}: 모달 조각 {modals} 이 없다")
+            with open(path, encoding="utf-8") as f:
+                ids = re.findall(r'<div id="([^"]+)" class="modal-overlay', f.read())
+            self.assertTrue(ids, f"{spec_.id}: 모달 조각에 modal-overlay 가 없다")
+            for modal_id in ids:
+                self.assertNotIn(f'id="{modal_id}"', html, f"{spec_.id}: #{modal_id} 가 index.html 에도 남아 있다")
+                self.assertNotIn(modal_id, seen, f"#{modal_id} 가 {seen.get(modal_id)} 와 {spec_.id} 에 중복 선언")
+                seen[modal_id] = spec_.id
+
+    def test_only_core_scripts_remain_static_in_index_html(self):
+        import re
+        with open(_os.path.join(ROOT_DIR, "web", "index.html"), encoding="utf-8") as f:
+            static = set(re.findall(r'<script src="js/([^"]+)"', f.read()))
+        core_scripts = {"module_loader.js", "console.js", "drag_drop.js", "app.js"}
+        for spec_ in self.specs.values():
+            if spec_.core:
+                core_scripts.update(spec_.frontend.get("scripts", []))
+        self.assertEqual(static, core_scripts)
+
+    def test_eager_modules_are_limited_to_the_global_shortcut_provider(self):
+        eager = sorted(s.id for s in self.specs.values() if s.frontend.get("eager"))
+        self.assertEqual(eager, ["ai_search"])
+
     def test_nav_labels_are_declared_for_every_tab_module(self):
         for spec_ in self.specs.values():
             if spec_.frontend.get("tab"):

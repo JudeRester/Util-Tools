@@ -21,8 +21,8 @@
       "mermaid_templates.js",
       "mermaid_diagram.js"
     ],
-    "panel": null,
-    "modals": null,
+    "panel": "modules/mermaid/panel.html",
+    "modals": "modules/mermaid/modals.html",
     "events": [],
     "nav": {
       "title": "다이어그램",

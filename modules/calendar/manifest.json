@@ -19,8 +19,8 @@
     "scripts": [
       "calendar.js"
     ],
-    "panel": null,
-    "modals": null,
+    "panel": "modules/calendar/panel.html",
+    "modals": "modules/calendar/modals.html",
     "events": [
       "on_calendar_reminder_triggered"
     ],

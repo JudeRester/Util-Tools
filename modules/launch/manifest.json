@@ -23,8 +23,8 @@
       "shortcuts.js",
       "quick_launch.js"
     ],
-    "panel": null,
-    "modals": null,
+    "panel": "modules/launch/panel.html",
+    "modals": "modules/launch/modals.html",
     "events": [],
     "nav": {
       "label": "빠른 실행",

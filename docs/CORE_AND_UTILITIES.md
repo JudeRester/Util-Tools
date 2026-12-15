@@ -164,17 +164,21 @@ env_isolation.bootstrap()
 - **배포**: `modules/`는 `UtilTools.spec`의 `datas`에 포함된다. 서비스 모듈은 문자열로 임포트되어 PyInstaller 정적 분석에 잡히지 않으므로 서비스 목록은 `hidden_imports`에 둔다.
 
 ### 1-11. 프론트엔드 모듈 로더 (`web/js/module_loader.js`, `AppModules`)
-- **탭 네비게이션 생성**: 부팅 시 `eel.get_modules()`로 모듈 상태를 받아 주 탭 버튼과 업무/뷰어 드롭다운을 만든다. 비활성 모듈은 표시하지 않고, 항목이 없는 드롭다운 그룹은 렌더링하지 않는다. 표시 문구(`label`, `tooltip`, `title`, `desc`, `trigger_label`)는 매니페스트의 `frontend.nav`에 있다. 생성 결과는 이전 정적 마크업과 구조가 같다(`tests/fixtures/nav_baseline.html`로 검증).
-- **지연 로드**: `frontend.panel`이 있는 모듈은 탭을 처음 열 때 패널 조각(HTML)과 스크립트를 불러온다. 한 번 불러온 뒤에는 다시 요청하지 않는다. `frontend.panel`이 `null`인 모듈은 `index.html`의 정적 패널과 정적 `<script>`를 그대로 쓴다. 현재 `diff`와 `qr`가 지연 로드 대상이다.
+- **구성**: `web/index.html`은 코어 셸만 가진다. 상단 네비게이션 틀, `system` 탭, `backup`/`app-dialog` 모달, 콘솔과 토스트, 코어 스크립트 6개(`module_loader`, `console`, `drag_drop`, `system`, `backup`, `app`)다. 기능 모듈 15개의 패널은 `web/modules/<id>/panel.html`, 모달은 `web/modules/<id>/modals.html`로 분리되어 있다.
+- **탭 네비게이션 생성**: 부팅 시 `eel.get_modules()`로 모듈 상태를 받아 주 탭 버튼, 업무/뷰어 드롭다운, 헤더 버튼(AI 검색)을 만든다. 비활성 모듈은 표시하지 않고, 항목이 없는 드롭다운 그룹은 렌더링하지 않는다. 표시 문구(`label`, `tooltip`, `title`, `desc`, `trigger_label`, `header_button`)는 매니페스트의 `frontend.nav`에 있다. 생성 결과는 이전 정적 마크업과 구조가 같다(`tests/fixtures/nav_baseline.html`로 검증, HTML 주석은 비교에서 제외).
+- **지연 로드**: `frontend.panel`/`frontend.modals`가 있는 모듈은 탭을 처음 열 때 패널과 모달 조각을 마운트하고 스크립트를 불러온다. 한 번 불러온 뒤에는 다시 요청하지 않는다. 시작 시 요청되는 스크립트는 코어 6개와 eager 모듈뿐이다.
   - 스크립트는 한 번에 하나씩 순서대로 실행한다. `frontend.scripts`의 항목은 `web/js/` 아래 파일 이름이며 `blob:`/`http(s):`/`/`로 시작하면 그대로 쓴다.
-  - 로드에 실패하면 토스트로 알리고, 다음 시도에서 다시 불러온다.
-  - 로드 중 다른 탭으로 이동하면 늦게 끝난 로드가 활성 탭을 바꾸지 않는다.
-- **늦은 `DOMContentLoaded`**: 브라우저는 이미 DOM이 준비된 뒤 등록된 `DOMContentLoaded` 리스너를 호출하지 않는다. 로더는 지연 스크립트가 로드되는 동안 등록된 리스너를 모아 로드 직후 실행한다. 기존 스크립트를 수정하지 않고 지연 로드할 수 있다. (예: `qr_toolkit.js`의 전역 붙여넣기 리스너)
-- **푸시 이벤트 버퍼링**: 매니페스트의 `frontend.events`에 있는 이벤트는 코어가 먼저 수신한다. 모듈의 핸들러가 아직 없으면 이벤트를 버퍼에 쌓고(최대 200건, 넘으면 오래된 것부터 버림) 모듈을 불러온다. 모듈이 `eel.expose`로 핸들러를 등록하면 쌓인 이벤트를 순서대로 재생한다. 이벤트로 모듈을 불러와도 활성 탭은 바뀌지 않는다. 정적 스크립트가 이미 핸들러를 등록한 모듈은 가로채지 않는다.
+  - 로드에 실패하면 토스트로 알리고, 다음 시도에서 다시 불러온다. 로드 중 다른 탭으로 이동해도 늦게 끝난 로드가 활성 탭을 바꾸지 않는다.
+  - `frontend.eager: true`인 모듈은 부팅 시 로드한다. 탭이 없고 전역 단축키를 등록하는 `ai_search`(Ctrl+K)가 해당한다.
+- **늦은 `DOMContentLoaded`**: 브라우저는 이미 DOM이 준비된 뒤 등록된 `DOMContentLoaded` 리스너를 호출하지 않는다. 로더는 지연 스크립트가 로드되는 동안 등록된 리스너를 모아 로드 직후 실행한다. 기존 스크립트를 수정하지 않고 지연 로드할 수 있다.
+- **푸시 이벤트**: 매니페스트의 `frontend.events`에 있는 이벤트는 코어가 먼저 수신한다. 핸들러가 없으면 버퍼에 쌓고(최대 200건, 넘으면 오래된 것부터 버림) 모듈을 불러온 뒤 핸들러가 등록되면 순서대로 재생한다. 이벤트로 모듈을 불러와도 활성 탭은 바뀌지 않는다. 예: 캘린더 탭을 열기 전에 도착한 일정 알림도 토스트로 표시된다.
+  - `eel.js`는 `이름 in eel._exposed_functions`가 거짓이면 호출을 응답 없이 버린다. 트레이 상주 중 쌓인 푸시는 창이 처음 연결될 때 바로 재전송되므로, 모듈 목록을 받기 전에 도착하면 유실된다. 로더는 `eel._exposed_functions`를 Proxy로 감싸 핸들러가 없는 이름의 호출을 버퍼링하고, `eel.expose`로 핸들러가 등록되면 재생한다. 이 설치는 `module_loader.js`가 로드되는 즉시 이뤄진다.
   - Eel은 `eel.init()` 때 JS 소스에서 `eel.expose(` 호출 패턴을 정적으로 스캔해 Python 쪽 함수 이름을 만든다. 로더는 `eel['expose']` 표기로만 참조해서 스캔 대상에 잘못된 이름을 만들지 않는다.
-- **모달 루트**: 지연 로드 모듈의 모달(`frontend.modals`)은 `.tab-pane` 안이 아니라 `#module-modals`에 마운트한다. 탭을 전환해도 모달이 가려지지 않는다.
-- **비활성 탭**: `switchTab()`은 비활성/미등록 탭을 무시하고, 저장된 활성 탭이 비활성 모듈이면 첫 활성 탭으로 대체한다. 비활성 모듈의 정적 패널은 DOM에서 제거한다.
-- **검증**: `scripts/frontend_harness.py`가 격리된 Eel 서버와 헤드리스 Chrome(임시 프로파일)을 CDP로 제어한다. `python -m unittest tests.test_frontend_smoke tests.test_frontend_modules`는 Chrome/Edge가 없으면 건너뛴다.
+- **모달 루트**: 지연 로드 모듈의 모달은 `.tab-pane` 안이 아니라 `#module-modals`에 마운트한다. 탭을 전환해도 모달이 가려지지 않는다.
+- **비활성 탭**: `switchTab()`은 비활성/미등록 탭을 무시하고, 저장된 활성 탭이 비활성 모듈이면 첫 활성 탭으로 대체한다. 비활성 모듈의 RPC는 `module_disabled` 오류 객체를 반환한다.
+- **공용 헬퍼**: 모듈들이 공유하는 `escapeHtml`, `escapeHtmlAttr`, `escapeJsString`은 `app.js`(셸)에 있다. 이전에는 `escapeHtmlAttr`가 `email_viewer.js`에만 정의되어 `generator`가 `emails` 모듈에 숨은 의존성을 갖고 있었다. 모듈 간 호출(예: `ocr` -> `createNoteWithContent`)은 모두 `typeof ... === 'function'` 가드 뒤에 있어 대상 모듈이 로드되지 않았거나 비활성이어도 건너뛴다.
+- **위젯**: `web/js/widget_modules.js`가 `widget.html`의 탭을 매니페스트의 `widget_tab`에 맞춘다. 비활성 모듈의 탭 버튼과 패널을 제거하고, 활성 탭이 제거되면 남은 첫 탭을 연다.
+- **검증**: `scripts/frontend_harness.py`가 격리된 Eel 서버와 헤드리스 Chrome(임시 프로파일)을 CDP로 제어한다. `python -m unittest tests.test_frontend_smoke tests.test_frontend_modules tests.test_frontend_widget`는 Chrome/Edge가 없으면 건너뛴다.
 
 ---
 

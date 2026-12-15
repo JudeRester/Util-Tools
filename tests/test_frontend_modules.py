@@ -311,5 +311,196 @@ class TestWholeGroupDisabled(unittest.TestCase):
         self.assertEqual(self.page.console_errors(since_mark=True), [])
 
 
+
+CORE_STARTUP_SCRIPTS = {"module_loader.js", "console.js", "drag_drop.js", "system.js", "backup.js", "app.js"}
+EAGER_SCRIPTS = {"ai_search.js"}
+LAZY_TABS = ["launch", "generator", "jsrunner", "notes", "redmine", "calendar", "emails", "csv", "markdown",
+             "mermaid", "slicer", "whisper", "ocr", "diff", "qr"]
+
+
+def _manifests():
+    import glob
+    import json as _json
+    root = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+    result = {}
+    for path in glob.glob(_os.path.join(root, "modules", "*", "manifest.json")):
+        with open(path, encoding="utf-8") as f:
+            data = _json.load(f)
+        result[data["id"]] = data
+    return result, root
+
+
+def _modal_ids(root, fragment):
+    import re
+    with open(_os.path.join(root, "web", *fragment.split("/")), encoding="utf-8") as f:
+        return re.findall(r'<div id="([^"]+)" class="modal-overlay', f.read())
+
+
+def _script_requests(page):
+    return [url.split("/js/")[-1] for url in page.network_requests() if "/js/" in url and url.endswith(".js")]
+
+
+def _push(page, name, *args):
+    """Python 이 JS 함수를 호출하는 것과 같은 경로(eel.js 의 websocket onmessage)로 호출을 주입한다."""
+    import json as _json
+    message = _json.dumps({"call": 424242.5, "name": name, "args": list(args)})
+    return page.evaluate(f"eel._websocket.onmessage({{data: {_json.dumps(message)}}}), true")
+
+
+@unittest.skipUnless(find_browser(), "Chrome/Edge 가 없다")
+class TestEveryModuleIsLazy(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._harness = FrontendHarness()
+        cls.page = cls._harness.__enter__()
+        cls.manifests, cls.root = _manifests()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._harness.__exit__(None, None, None)
+
+    def setUp(self):
+        self.page.open()
+        self.page.reset_to_system_tab()
+        self.page.open()
+
+    def test_only_core_and_eager_scripts_are_requested_at_startup(self):
+        self.assertEqual(set(_script_requests(self.page)), CORE_STARTUP_SCRIPTS | EAGER_SCRIPTS)
+        self.assertFalse(self.page.evaluate("!!document.querySelector('.tab-pane:not(#tab-system)')"),
+                         "system 외의 패널은 처음 열기 전까지 DOM 에 없어야 한다")
+        self.assertEqual(self.page.evaluate("document.querySelectorAll('#module-modals > .modal-overlay').length"),
+                         len(_modal_ids(self.root, "modules/ai_search/modals.html")))
+
+    def test_every_lazy_tab_mounts_panel_modals_and_scripts_exactly_once(self):
+        self.page.mark()
+        for tab in LAZY_TABS:
+            with self.subTest(tab=tab):
+                self.page.evaluate(f"switchTab('{tab}')")
+                self.page.wait_for(f"{ACTIVE_PANE} === 'tab-{tab}'", timeout=30)
+                self.page.settle(0.8)
+                manifest = self.manifests[tab]
+                modals = manifest["frontend"].get("modals")
+                if modals:
+                    for modal_id in _modal_ids(self.root, modals):
+                        self.assertTrue(self.page.evaluate(f"!!document.querySelector('#module-modals > #{modal_id}')"),
+                                        f"{tab}: #{modal_id} 가 #module-modals 에 마운트되지 않았다")
+                        self.assertFalse(self.page.evaluate(f"!!document.querySelector('.tab-pane #{modal_id}')"),
+                                         f"{tab}: #{modal_id} 가 .tab-pane 안에 있다")
+        requests = _script_requests(self.page)
+        for tab in LAZY_TABS:
+            for script in self.manifests[tab]["frontend"]["scripts"]:
+                self.assertEqual(requests.count(script), 1, f"{tab}: {script} 요청 횟수")
+        self.assertEqual(self.page.console_errors(since_mark=True), [])
+
+    def test_modals_survive_tab_switches(self):
+        self.page.evaluate("switchTab('launch')")
+        self.page.wait_for(f"{ACTIVE_PANE} === 'tab-launch'")
+        self.page.evaluate("switchTab('system')")
+        self.page.settle(0.5)
+        self.assertTrue(self.page.evaluate("!!document.getElementById('shortcuts-modal')"))
+
+    def test_calendar_reminder_shows_a_toast_before_the_calendar_tab_is_ever_opened(self):
+        self.assertFalse(self.page.evaluate("!!document.getElementById('tab-calendar')"))
+        _push(self.page, "on_calendar_reminder_triggered",
+              {"title": "주간 회의", "calendar_name": "팀", "reminder_minutes": 10, "time_display": "10:00"})
+        self.page.wait_for("!!Array.from(document.querySelectorAll('#toast-container .toast-card')).find(t => t.textContent.includes('주간 회의'))",
+                           timeout=20)
+        self.assertEqual(self.page.evaluate(ACTIVE_PANE), "tab-system", "알림으로 모듈이 로드되어도 활성 탭은 바뀌지 않는다")
+        self.assertEqual(_script_requests(self.page).count("calendar.js"), 1)
+        self.assertTrue(self.page.evaluate("!!document.getElementById('tab-calendar')"))
+
+    def test_burst_of_reminders_before_load_are_all_delivered_once(self):
+        for index in range(3):
+            _push(self.page, "on_calendar_reminder_triggered",
+                  {"title": f"알림-{index}", "reminder_minutes": 5, "time_display": "09:00"})
+        self.page.wait_for("document.querySelectorAll('#toast-container .toast-card').length >= 3", timeout=20)
+        titles = self.page.evaluate("Array.from(document.querySelectorAll('#toast-container .toast-card')).map(t => t.textContent)")
+        for index in range(3):
+            self.assertEqual(sum(1 for t in titles if f"알림-{index}" in t), 1, f"알림-{index}")
+        self.assertEqual(_script_requests(self.page).count("calendar.js"), 1)
+
+    def test_whisper_progress_push_loads_the_module_and_runs_its_handler(self):
+        _push(self.page, "on_whisper_progress", {"run_id": 1, "status": "TRANSCRIBING", "progress": 10, "phase_message": "시작"})
+        self.page.wait_for("typeof setTranscribingUiState === 'function'", timeout=20)
+        self.assertEqual(_script_requests(self.page).count("whisper.js"), 1)
+        self.assertEqual(self.page.evaluate(ACTIVE_PANE), "tab-system")
+
+    def test_push_for_a_name_with_no_handler_yet_is_replayed_when_a_handler_registers(self):
+        _push(self.page, "on_replay_demo", {"n": 1})
+        _push(self.page, "on_replay_demo", {"n": 2})
+        result = self.page.evaluate("""
+(() => {
+  window.__demo = [];
+  eel['expose'](function onReplayDemo(p) { window.__demo.push(p.n); }, 'on_replay_demo');
+  return window.__demo;
+})()
+""")
+        self.assertEqual(result, [1, 2])
+
+    def test_pushes_arriving_through_the_websocket_path_before_modules_are_known(self):
+        self.page.evaluate(TestEventBuffering.SETUP_JS.replace("AppModules._registerManagedEvents([mod]);", ""))
+        _push(self.page, "on_fake_event", {"n": 1})
+        _push(self.page, "on_fake_event", {"n": 2})
+        self.assertEqual(self.page.evaluate("window.__got.length"), 0)
+        self.page.evaluate("AppModules._registerManagedEvents(AppModules.modules().filter(m => m.id === 'fake'))")
+        self.page.wait_for("window.__got.length === 2", timeout=20)
+        self.assertEqual(self.page.evaluate("window.__got.map(p => p.n)"), [1, 2])
+
+    def test_ai_search_is_available_from_startup_without_visiting_a_tab(self):
+        self.assertTrue(self.page.evaluate("!!document.querySelector('.header-ai-btn')"))
+        self.assertEqual(self.page.evaluate("typeof openAiSearchModal"), "function")
+        press_ctrl_k = "document.dispatchEvent(new KeyboardEvent('keydown', {key: 'k', ctrlKey: true, bubbles: true}))"
+        self.page.evaluate(press_ctrl_k)
+        self.page.settle(0.6)
+        self.assertTrue(self.page.evaluate("document.getElementById('ai-search-modal').classList.contains('show')"))
+        self.page.evaluate(press_ctrl_k)  # 다시 누르면 닫힌다 (ai_search.js 의 토글 동작)
+        self.page.settle(0.4)
+        self.assertFalse(self.page.evaluate("document.getElementById('ai-search-modal').classList.contains('show')"))
+        self.assertEqual(self.page.evaluate(ACTIVE_PANE), "tab-system")
+
+
+@unittest.skipUnless(find_browser(), "Chrome/Edge 가 없다")
+class TestOnlyCoreModulesEnabled(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        manifests, _root = _manifests()
+        off = {m: False for m, d in manifests.items() if not d["core"]}
+        cls._harness = FrontendHarness(modules=off)
+        cls.page = cls._harness.__enter__()
+        cls.page.open()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._harness.__exit__(None, None, None)
+
+    def test_navigation_has_only_the_system_tab(self):
+        self.assertEqual(self.page.evaluate("Array.from(document.querySelectorAll('[data-tab]')).map(e => e.dataset.tab)"), ["system"])
+        for group in ("workspace-dropdown", "viewer-diagram-dropdown"):
+            self.assertFalse(self.page.evaluate(f"!!document.getElementById('{group}')"), group)
+        self.assertFalse(self.page.evaluate("!!document.querySelector('.header-ai-btn')"))
+
+    def test_no_module_scripts_or_fragments_are_requested(self):
+        self.assertEqual(set(_script_requests(self.page)), CORE_STARTUP_SCRIPTS)
+        self.assertEqual([u for u in self.page.network_requests() if "/modules/" in u], [])
+        self.assertEqual(self.page.evaluate("document.querySelectorAll('#module-modals > *').length"), 0)
+
+    def test_page_has_no_console_errors_and_shell_features_work(self):
+        self.assertEqual(self.page.console_errors(), [])
+        self.assertEqual(self.page.evaluate(ACTIVE_PANE), "tab-system")
+        self.page.mark()
+        self.page.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'k', ctrlKey: true, bubbles: true}))")
+        self.page.evaluate("showToast('확인', '셸 토스트', 'info')")
+        self.page.settle(0.5)
+        self.assertEqual(self.page.console_errors(since_mark=True), [])
+        self.assertTrue(self.page.evaluate("document.getElementById('toast-container').textContent.includes('셸 토스트')"))
+
+    def test_events_of_disabled_modules_are_ignored_without_errors(self):
+        self.page.mark()
+        _push(self.page, "on_calendar_reminder_triggered", {"title": "무시", "reminder_minutes": 1})
+        self.page.settle(0.6)
+        self.assertEqual(self.page.console_errors(since_mark=True), [])
+        self.assertEqual(_script_requests(self.page).count("calendar.js"), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,89 @@
+<!-- 폴더 바로가기 실시간 관리 모달 -->
+<div id="shortcuts-modal" class="modal-overlay">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3>⚙️ 폴더 바로가기 관리</h3>
+            <button class="modal-close-btn" onclick="closeShortcutsModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <!-- 신규 추가 / 수정 폼 -->
+            <div class="shortcut-add-box">
+                <div id="shortcut-form-title" class="form-title">➕ 새로운 바로가기 추가</div>
+                <div class="form-row">
+                    <input type="text" id="new-name-input" placeholder="이름 (예: my-project)" class="form-input name-input">
+                </div>
+                <div class="form-row path-row">
+                    <input type="text" id="new-path-input" placeholder="폴더 경로 (예: D:\workspace\my-project)" class="form-input path-input">
+                    <button type="button" class="form-btn browse-btn" onclick="pickFolderFromExplorer()">📂 폴더 찾기</button>
+                    <button type="button" id="shortcut-submit-btn" class="form-btn add-btn" onclick="addNewShortcut()">추가</button>
+                    <button type="button" id="shortcut-cancel-btn" class="form-btn cancel-btn" style="display:none;" onclick="cancelEditShortcut()">취소</button>
+                </div>
+            </div>
+
+            <!-- 등록된 목록 -->
+            <div class="list-section-header">
+                <span>현재 등록된 바로가기 목록 (<span id="shortcut-count-badge">0</span>개)</span>
+            </div>
+            <div id="shortcuts-manage-list" class="shortcuts-manage-list">
+                <!-- 동적 생성 -->
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="form-btn danger-btn" onclick="resetDefaultShortcuts()">기본값으로 복원</button>
+            <div style="display: flex; gap: 8px; margin-left: auto;">
+                <button class="form-btn close-btn" onclick="closeShortcutsModal()">취소</button>
+                <button class="form-btn add-btn" onclick="saveShortcutsChanges()">💾 변경사항 저장</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 빠른 실행 커스텀 관리 모달 -->
+<div id="quick-launch-modal" class="modal-overlay">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3>⚡ 빠른 실행 항목 관리</h3>
+            <button class="modal-close-btn" onclick="closeQuickLaunchModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <!-- 신규 추가 / 수정 폼 -->
+            <div class="shortcut-add-box">
+                <div id="ql-form-title" class="form-title">➕ 새로운 빠른 실행 항목 추가</div>
+                <div class="form-row">
+                    <input type="text" id="new-ql-icon" placeholder="아이콘 (예: 🚀)" style="max-width: 90px;" class="form-input" value="🚀">
+                    <input type="text" id="new-ql-name" placeholder="이름 (예: VS Code, DBeaver, 사내서버)" class="form-input">
+                    <select id="new-ql-type" class="form-input" style="max-width: 150px;" onchange="onQuickLaunchTypeChange(this.value)">
+                        <option value="cmd">시스템 명령 / 파일</option>
+                        <option value="ssh">SSH 접속</option>
+                        <option value="url">웹 URL</option>
+                        <option value="powershell_cmd">PowerShell 명령</option>
+                    </select>
+                </div>
+                <div class="form-row">
+                    <input type="text" id="new-ql-desc" placeholder="설명 (예: 코드 에디터, 원격 접속)" class="form-input">
+                </div>
+                <div class="form-row path-row">
+                    <input type="text" id="new-ql-command" placeholder="명령어 또는 파일 경로 / IP / URL" class="form-input path-input">
+                    <button type="button" id="ql-browse-btn" class="form-btn browse-btn" onclick="pickExecutableFromExplorer()">📂 파일 찾기</button>
+                    <button type="button" id="ql-submit-btn" class="form-btn add-btn" onclick="addNewQuickLaunchItem()">추가</button>
+                    <button type="button" id="ql-cancel-btn" class="form-btn cancel-btn" style="display:none;" onclick="cancelEditQuickLaunch()">취소</button>
+                </div>
+            </div>
+
+            <!-- 등록된 목록 -->
+            <div class="list-section-header">
+                <span>현재 등록된 빠른 실행 목록 (<span id="ql-count-badge">0</span>개)</span>
+            </div>
+            <div id="ql-manage-list" class="shortcuts-manage-list">
+                <!-- 동적 생성 -->
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="form-btn danger-btn" onclick="resetDefaultQuickLaunch()">기본값으로 복원</button>
+            <div style="display: flex; gap: 8px; margin-left: auto;">
+                <button class="form-btn close-btn" onclick="closeQuickLaunchModal()">취소</button>
+                <button class="form-btn add-btn" onclick="saveQuickLaunchChanges()">💾 변경사항 저장</button>
+            </div>
+        </div>
+    </div>
+</div>

@@ -17,7 +17,7 @@
     "scripts": [
       "js_runner.js"
     ],
-    "panel": null,
+    "panel": "modules/jsrunner/panel.html",
     "modals": null,
     "events": [],
     "nav": {

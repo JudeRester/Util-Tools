@@ -19,7 +19,7 @@
     "scripts": [
       "csv_viewer.js"
     ],
-    "panel": null,
+    "panel": "modules/csv/panel.html",
     "modals": null,
     "events": [],
     "nav": {

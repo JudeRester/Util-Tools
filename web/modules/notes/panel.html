@@ -1,0 +1,77 @@
+<!-- 7. 빠른 메모 (Scratchpad) 탭 -->
+<section id="tab-notes" class="tab-pane">
+    <div class="notes-container">
+        <!-- 좌측: 메모 목록 사이드바 -->
+        <div class="notes-sidebar" id="notes-sidebar">
+            <div class="notes-sidebar-header">
+                <span>메모 목록 (<span id="notes-count-badge">0</span>)</span>
+                <div style="display: flex; gap: 4px;">
+                    <button class="mini-btn" onclick="openNoteCategoriesModal()" title="보관함(카테고리) 관리">⚙️ 보관함</button>
+                    <button class="mini-btn add-note-btn" onclick="addNewNote()" title="새 메모 추가">➕ 새 메모</button>
+                </div>
+            </div>
+            <!-- 상단 보관함(카테고리) 칩 바 -->
+            <div class="notes-category-bar" id="notes-category-bar">
+                <!-- JavaScript로 동적 렌더링 -->
+            </div>
+            <!-- 실시간 검색 박스 & 정렬 선택 -->
+            <div class="notes-filter-row">
+                <div class="notes-search-box">
+                    <input type="text" id="notes-search-input" class="notes-search-input" placeholder="🔍 제목/내용 검색..." oninput="onNoteSearch(this.value)">
+                    <button id="notes-search-clear-btn" class="notes-search-clear-btn" onclick="clearNoteSearch()" title="검색어 초기화" style="display: none;">✕</button>
+                </div>
+                <select id="notes-sort-select" class="notes-sort-select" onchange="onNoteSortChange(this.value)" title="정렬 기준 선택">
+                    <option value="updated_desc">🕒 최근 수정순</option>
+                    <option value="created_desc">📅 최신 생성순</option>
+                    <option value="created_asc">⏳ 오래된 생성순</option>
+                    <option value="title_asc">🔤 제목 가나다순</option>
+                </select>
+            </div>
+            <div class="notes-list" id="notes-list-items">
+                <!-- JavaScript로 동적 렌더링 -->
+            </div>
+        </div>
+
+        <!-- 좌우 너비 드래그 스플리터 -->
+        <div id="notes-resizer" class="calendar-v-resizer" title="좌우로 드래그하여 메모 목록과 에디터 크기 조절">
+            <div class="v-resizer-handle"></div>
+        </div>
+
+        <!-- 우측: 메모 에디터 패널 -->
+        <div class="notes-editor-panel" id="notes-editor-panel">
+            <!-- 에디터 툴바 -->
+            <div class="notes-editor-toolbar">
+                <div class="note-meta-controls">
+                    <select id="note-category-select" class="note-category-select" onchange="onCurrentNoteCategoryChange(this.value)" title="보관함 이동"></select>
+                    <button type="button" id="note-pin-btn" class="play-btn mini-tool-btn note-pin-btn" onclick="toggleCurrentNotePin()" title="상단 고정 토글">
+                        <span id="note-pin-icon">📌</span> <span id="note-pin-text">고정</span>
+                    </button>
+                </div>
+                <input type="text" id="note-title-input" class="note-title-input" placeholder="메모 제목을 입력하세요..." oninput="onNoteTitleChange(this.value)">
+                <div class="notes-toolbar-actions">
+                    <button class="play-btn mini-tool-btn" onclick="moveCurrentNoteToTop()" title="이 메모를 목록 맨 위로 이동">
+                        <span>🔝</span> 맨 위로
+                    </button>
+                    <button class="play-btn mini-tool-btn" onclick="copyCurrentNote()" title="메모 내용 클립보드 복사">
+                        <span>📋</span> 복사
+                    </button>
+                    <button class="play-btn mini-tool-btn clear" onclick="clearCurrentNote()" title="현재 메모 내용 비우기">
+                        <span>🧹</span> 비우기
+                    </button>
+                    <button class="play-btn mini-tool-btn danger" onclick="deleteCurrentNote()" title="현재 메모 삭제">
+                        <span>🗑️</span> 삭제
+                    </button>
+                </div>
+            </div>
+
+            <!-- 텍스트 에디터 -->
+            <textarea id="note-content-editor" class="notes-textarea" spellcheck="false" placeholder="메모할 내용을 자유롭게 입력하세요... (입력 즉시 로컬 PC에 자동 저장됩니다)" oninput="onNoteContentChange(this.value)"></textarea>
+
+            <!-- 하단 상태바 -->
+            <div class="notes-statusbar">
+                <span id="note-char-count">0 글자 | 0 줄</span>
+                <span id="note-save-status" class="save-status">💾 자동 저장됨</span>
+            </div>
+        </div>
+    </div>
+</section>

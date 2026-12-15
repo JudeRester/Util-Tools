@@ -1,0 +1,44 @@
+<!-- 2. 빠른 실행 & 바로가기 탭 (통합) -->
+<section id="tab-launch" class="tab-pane">
+    <!-- 상단 섹션: 폴더 바로가기 & 터미널 런처 바 -->
+    <div class="pane-toolbar-header">
+        <div class="group-title-inline">
+            <span class="title-icon">📂</span> 폴더 바로가기
+            <button class="edit-shortcuts-btn" onclick="openShortcutsModal()" title="폴더 바로가기 실시간 편집">
+                ⚙️ 편집
+            </button>
+        </div>
+        <div class="compact-terminal-launcher">
+            <span class="launcher-label">터미널:</span>
+            <select id="terminal-path-select" class="compact-path-select">
+                <!-- 동적 렌더링 -->
+            </select>
+            <button class="compact-btn powershell" onclick="launchSelectedTerminal('powershell')" title="선택한 위치에서 PowerShell 실행">
+                <span>🟦</span> PowerShell
+            </button>
+            <button class="compact-btn cmd" onclick="launchSelectedTerminal('cmd')" title="선택한 위치에서 CMD 실행">
+                <span>💻</span> CMD
+            </button>
+        </div>
+    </div>
+
+    <!-- 폴더 바로가기 카드 그리드 -->
+    <div class="button-grid" id="folder-shortcuts-grid">
+        <!-- JavaScript로 실시간 렌더링 -->
+    </div>
+
+    <!-- 하단 섹션: 프로그램 & 도구 빠른 실행 -->
+    <div class="pane-toolbar-header" style="margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--border-color);">
+        <div class="group-title-inline">
+            <span class="title-icon">⚡</span> 프로그램 & 도구 빠른 실행
+            <button class="edit-shortcuts-btn" onclick="openQuickLaunchModal()" title="빠른 실행 항목 실시간 커스텀">
+                ⚙️ 편집
+            </button>
+        </div>
+    </div>
+
+    <!-- 프로그램 빠른 실행 카드 그리드 -->
+    <div class="button-grid" id="quick-launch-grid">
+        <!-- JavaScript로 실시간 동적 렌더링 -->
+    </div>
+</section>

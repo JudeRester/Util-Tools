@@ -1,0 +1,51 @@
+<!-- 빠른 메모 보관함(카테고리) 관리 모달 -->
+<div id="note-categories-modal" class="modal-overlay">
+    <div class="modal-card" style="max-width: 580px;">
+        <div class="modal-header">
+            <h3>📁 빠른메모 보관함(카테고리) 관리</h3>
+            <button class="modal-close-btn" onclick="closeNoteCategoriesModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="sync-guide-card" style="margin-bottom: 16px;">
+                ℹ️ <b>보관함 관리 안내</b><br>
+                • <b>전체</b> 및 <b>스크래치패드</b>는 시스템 기본 보관함으로 이름 변경 및 삭제가 제한됩니다.<br>
+                • 임의의 보관함을 삭제할 경우 소속된 모든 메모는 <b>스크래치패드</b>로 안전하게 자동 이전됩니다.
+            </div>
+
+            <!-- 신규 보관함 추가 / 수정 인라인 폼 -->
+            <div class="shortcut-add-box">
+                <div id="note-cat-form-title" class="form-title">➕ 새로운 보관함 추가</div>
+                <div class="form-row" style="display: flex; gap: 8px; margin-top: 8px;">
+                    <select id="new-note-cat-icon" class="form-input" style="max-width: 100px;">
+                        <option value="📁" selected>📁 폴더</option>
+                        <option value="💼">💼 업무</option>
+                        <option value="🏠">🏠 개인</option>
+                        <option value="🧪">🧪 스크래치</option>
+                        <option value="💡">💡 아이디어</option>
+                        <option value="📌">📌 중요</option>
+                        <option value="🚀">🚀 프로젝트</option>
+                        <option value="📚">📚 학습</option>
+                        <option value="📝">📝 노트</option>
+                        <option value="🎯">🎯 목표</option>
+                        <option value="⭐">⭐ 즐겨찾기</option>
+                    </select>
+                    <input type="text" id="new-note-cat-name" placeholder="보관함 이름 (예: 프로젝트 A, 아이디어)" class="form-input" style="flex: 1;" onkeydown="if(event.key==='Enter') submitNoteCategoryForm()">
+                    <button type="button" id="note-cat-submit-btn" class="form-btn add-btn" onclick="submitNoteCategoryForm()">추가</button>
+                    <button type="button" id="note-cat-cancel-btn" class="form-btn cancel-btn" style="display:none;" onclick="cancelEditNoteCategory()">취소</button>
+                </div>
+            </div>
+
+            <!-- 등록된 보관함 목록 -->
+            <div class="list-section-header" style="margin-top: 20px;">
+                <span>등록된 보관함 목록 (<span id="note-cat-count-badge">0</span>개)</span>
+                <span style="font-size: 11px; color: var(--text-muted); font-weight: normal;">▲/▼ 버튼으로 노출 순서를 변경할 수 있습니다.</span>
+            </div>
+            <div id="note-categories-manage-list" class="shortcuts-manage-list">
+                <!-- JavaScript로 동적 렌더링 -->
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="form-btn close-btn" onclick="closeNoteCategoriesModal()" style="margin-left: auto;">닫기</button>
+        </div>
+    </div>
+</div>

@@ -30,6 +30,7 @@
         }
     };
     const MAX_BUFFERED_EVENTS = 200;
+    const MAX_EARLY_EVENT_NAMES = 100;
 
     const state = {
         available: false,
@@ -113,7 +114,13 @@
         return !!(mod && mod.frontend && typeof mod.frontend.panel === 'string' && mod.frontend.panel);
     }
 
+    function isDynamic(mod) {
+        const f = mod && mod.frontend;
+        return !!(f && ((typeof f.panel === 'string' && f.panel) || (typeof f.modals === 'string' && f.modals)));
+    }
+
     async function mountPanel(mod) {
+        if (!isLazy(mod)) return;
         const tab = mod.frontend.tab;
         if (tab && document.getElementById('tab-' + tab)) return;
         const html = await fetchFragment(mod.frontend.panel);
@@ -140,7 +147,7 @@
         if (!mod) return Promise.reject(new Error('알 수 없는 모듈: ' + moduleId));
         if (state.loading.has(moduleId)) return state.loading.get(moduleId);
         const promise = (async () => {
-            if (!isLazy(mod)) return;  // 정적 패널/스크립트를 쓰는 모듈은 이미 로드되어 있다
+            if (!isDynamic(mod)) return;  // 정적 패널/스크립트를 쓰는 모듈은 이미 로드되어 있다
             await mountPanel(mod);
             await mountModals(mod);
             for (const name of (mod.frontend.scripts || [])) {
@@ -156,7 +163,58 @@
     // 푸시 이벤트: 모듈 로드 전에 도착해도 놓치지 않는다
     // ------------------------------------------------------------------
     const events = new Map();  // eventName -> { moduleId, handler, buffer }
+    const earlyCalls = new Map();  // 핸들러도 관리 대상 등록도 없는 이름으로 먼저 도착한 호출
     let originalExpose = null;
+
+    function bufferEarlyCall(name, args) {
+        let list = earlyCalls.get(name);
+        if (!list) {
+            if (earlyCalls.size >= MAX_EARLY_EVENT_NAMES) return;
+            list = [];
+            earlyCalls.set(name, list);
+        }
+        list.push(args);
+        if (list.length > MAX_BUFFERED_EVENTS) list.shift();
+    }
+
+    /**
+     * eel.js 는 `이름 in eel._exposed_functions` 가 거짓이면 호출을 응답 없이 버린다. 트레이에 상주하는 동안 쌓인 푸시는
+     * 창이 처음 연결될 때 바로 재전송되는데, 모듈 목록을 받기 전에 도착하면 유실된다.
+     * 핸들러가 아직 없는 이름의 호출을 버퍼에 쌓아 두었다가 핸들러가 등록되면 재생한다.
+     */
+    function installEarlyEventBuffer() {
+        const eel = window.eel;
+        if (!eel || !eel._exposed_functions || eel.__earlyBufferInstalled) return;
+        const raw = eel._exposed_functions;
+        eel._exposedFunctionsRaw = raw;
+        eel._exposed_functions = new Proxy(raw, {
+            has: (target, name) => typeof name === 'string',
+            get: (target, name) => {
+                if (name in target) return target[name];
+                if (typeof name !== 'string') return undefined;
+                return function () { bufferEarlyCall(name, Array.prototype.slice.call(arguments)); };
+            }
+        });
+        eel.__earlyBufferInstalled = true;
+    }
+
+    function hasNativeHandler(name) {
+        const raw = window.eel && (window.eel._exposedFunctionsRaw || window.eel._exposed_functions);
+        return !!(raw && Object.prototype.hasOwnProperty.call(raw, name));
+    }
+
+    function replayEarlyCalls(name, handler) {
+        const list = earlyCalls.get(name);
+        if (!list) return;
+        earlyCalls.delete(name);
+        list.forEach(args => {
+            try {
+                handler.apply(null, args);
+            } catch (err) {
+                console.error(`이벤트 핸들러 오류 (${name}):`, err);
+            }
+        });
+    }
 
     function flushEvent(name) {
         const entry = events.get(name);
@@ -172,6 +230,7 @@
 
     function installExposePatch() {
         if (!window.eel || originalExpose) return;
+        installEarlyEventBuffer();
         originalExpose = window.eel['expose'];
         window.eel['expose'] = function (fn, name) {
             const exposedName = name === undefined ? (fn && fn.name) : name;
@@ -180,6 +239,8 @@
             if (entry) {
                 entry.handler = fn;
                 flushEvent(exposedName);
+            } else {
+                replayEarlyCalls(exposedName, fn);
             }
             return result;
         };
@@ -189,10 +250,15 @@
         if (!window.eel || !originalExpose) return;
         modules.forEach(mod => {
             ((mod.frontend && mod.frontend.events) || []).forEach(name => {
-                const native = window.eel._exposed_functions && window.eel._exposed_functions[name];
-                if (native || events.has(name)) return;  // 정적 스크립트가 이미 등록했으면 코어가 가로채지 않는다
+                if (hasNativeHandler(name) || events.has(name)) return;  // 정적 스크립트가 이미 등록했으면 코어가 가로채지 않는다
                 const entry = { moduleId: mod.id, handler: null, buffer: [] };
                 events.set(name, entry);
+                const early = earlyCalls.get(name);
+                if (early && early.length) {
+                    earlyCalls.delete(name);
+                    entry.buffer.push(...early);
+                    ensureLoaded(mod.id).catch(err => console.error(`이벤트 수신 모듈 로드 실패 (${name}):`, err));
+                }
                 originalExpose.call(window.eel, function () {
                     const args = Array.prototype.slice.call(arguments);
                     if (entry.handler) return entry.handler.apply(null, args);
@@ -228,6 +294,12 @@
             `<span class="item-desc">${esc(nav.desc || '')}</span></div></button>`;
     }
 
+    function renderHeaderButton(mod) {
+        const hb = (mod.frontend.nav || {}).header_button;
+        return `<button class="header-ai-btn" onclick="${esc(hb.onclick)}" title="${esc(hb.tooltip || '')}">` +
+            `<span class="tab-icon">${esc(hb.icon)}</span> <span class="tab-label">${esc(hb.label)}</span></button>`;
+    }
+
     function renderDropdownGroup(group, items) {
         const g = NAV_GROUPS[group];
         return `<div class="tab-dropdown-group" id="${g.dropdownId}">` +
@@ -241,13 +313,16 @@
     function renderNav() {
         const wrapper = document.getElementById('tab-btn-wrapper');
         if (!wrapper) return;
-        const anchor = wrapper.querySelector('.header-ai-btn');
+        const anchor = wrapper.querySelector('.nav-system-power-group');
         const tabs = tabModules();
         let html = tabs.filter(m => m.group === 'main').map(renderMainButton).join('');
         ['workspace', 'viewer'].forEach(group => {
             const items = tabs.filter(m => m.group === group);
             if (items.length) html += renderDropdownGroup(group, items);
         });
+        state.modules
+            .filter(m => m.enabled && m.frontend && m.frontend.nav && m.frontend.nav.header_button)
+            .forEach(m => { html += renderHeaderButton(m); });
         const holder = document.createElement('div');
         holder.innerHTML = html;
         while (holder.firstChild) {
@@ -292,6 +367,9 @@
         renderNav();
         removeDisabledStaticPanes();
         registerManagedEvents(state.modules.filter(m => m.enabled));
+        await Promise.all(state.modules
+            .filter(m => m.enabled && m.frontend && m.frontend.eager)
+            .map(m => ensureLoaded(m.id).catch(err => console.error(`모듈 '${m.id}' 로드 실패:`, err))));
         return true;
     }
 
@@ -317,6 +395,9 @@
         return tabs.length ? tabs[0].frontend.tab : null;
     }
 
+    // eel.js 는 이 스크립트보다 먼저 로드된다. 모듈 목록을 받기 전에 도착하는 푸시도 놓치지 않도록 즉시 설치한다.
+    installExposePatch();
+
     window.AppModules = {
         init, tabInfo, isTabEnabled, firstEnabledTab, ensureLoaded, loadScript, renderNav,
         modules: () => state.modules.slice(),
@@ -325,6 +406,7 @@
         _state: state,
         _events: events,
         _registerManagedEvents: registerManagedEvents,
+        _earlyCalls: earlyCalls,
         _setModules: (list) => {
             state.modules = list;
             state.byId = {};

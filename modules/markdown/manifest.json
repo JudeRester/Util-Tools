@@ -19,8 +19,8 @@
     "scripts": [
       "markdown_viewer.js"
     ],
-    "panel": null,
-    "modals": null,
+    "panel": "modules/markdown/panel.html",
+    "modals": "modules/markdown/modals.html",
     "events": [],
     "nav": {
       "title": "Markdown 뷰어",

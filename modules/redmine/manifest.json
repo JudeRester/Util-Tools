@@ -19,8 +19,8 @@
     "scripts": [
       "redmine.js"
     ],
-    "panel": null,
-    "modals": null,
+    "panel": "modules/redmine/panel.html",
+    "modals": "modules/redmine/modals.html",
     "events": [],
     "nav": {
       "title": "Redmine",

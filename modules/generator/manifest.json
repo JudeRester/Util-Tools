@@ -21,8 +21,8 @@
       "generator.js",
       "mock_data_studio.js"
     ],
-    "panel": null,
-    "modals": null,
+    "panel": "modules/generator/panel.html",
+    "modals": "modules/generator/modals.html",
     "events": [],
     "nav": {
       "label": "데이터 생성"

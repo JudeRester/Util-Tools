@@ -19,7 +19,7 @@
     "scripts": [
       "image_slicer.js"
     ],
-    "panel": null,
+    "panel": "modules/slicer/panel.html",
     "modals": null,
     "events": [],
     "nav": {

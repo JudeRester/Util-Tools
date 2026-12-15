@@ -172,7 +172,8 @@
         "web/js/email_viewer.js"
       ],
       "get_modules": [
-        "web/js/module_loader.js"
+        "web/js/module_loader.js",
+        "web/js/widget_modules.js"
       ],
       "get_note_categories": [
         "web/js/notes.js"

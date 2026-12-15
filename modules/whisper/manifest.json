@@ -21,8 +21,8 @@
     "scripts": [
       "whisper.js"
     ],
-    "panel": null,
-    "modals": null,
+    "panel": "modules/whisper/panel.html",
+    "modals": "modules/whisper/modals.html",
     "events": [
       "on_whisper_progress",
       "on_diarization_model_download_progress"

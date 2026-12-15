@@ -19,7 +19,7 @@
     "scripts": [
       "ocr.js"
     ],
-    "panel": null,
+    "panel": "modules/ocr/panel.html",
     "modals": null,
     "events": [],
     "nav": {
