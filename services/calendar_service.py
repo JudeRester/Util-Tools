@@ -463,10 +463,18 @@ _reminder_daemon_running = False
 _reminder_daemon_lock = threading.Lock()
 
 
+def _reminder_daemon_should_run():
+    """정지 신호가 없고 이 스레드가 현재 등록된 데몬 스레드일 때만 계속 실행한다.
+
+    정지 직후 재기동되어도 이전 스레드가 되살아나 중복 실행되지 않도록 스레드 신원을 확인한다.
+    """
+    return _reminder_daemon_running and _reminder_daemon_thread is threading.current_thread()
+
+
 def _reminder_daemon_worker():
     """30초 주기로 활성 알림을 검사하여 OS 트레이 알림 및 인앱 토스트 발송"""
     global _reminder_daemon_running
-    while _reminder_daemon_running:
+    while _reminder_daemon_should_run():
         try:
             active_reminders = db_service.get_calendar_reminders(only_active=True)
             if active_reminders:
@@ -527,7 +535,7 @@ def _reminder_daemon_worker():
 
         # 30초 대기
         for _ in range(30):
-            if not _reminder_daemon_running:
+            if not _reminder_daemon_should_run():
                 break
             time.sleep(1)
 
@@ -536,8 +544,8 @@ def start_calendar_reminder_daemon():
     """캘린더 알림 데몬 스레드 시작"""
     global _reminder_daemon_thread, _reminder_daemon_running
     with _reminder_daemon_lock:
-        if _reminder_daemon_running:
-            return
+        if _reminder_daemon_running and _reminder_daemon_thread is not None and _reminder_daemon_thread.is_alive():
+            return  # 이미 실행 중 (멱등)
         _reminder_daemon_running = True
         _reminder_daemon_thread = threading.Thread(
             target=_reminder_daemon_worker,
@@ -555,6 +563,12 @@ def stop_calendar_reminder_daemon():
         _reminder_daemon_running = False
 
 
-# 서비스 모듈 로드 시 데몬 자동 가동
-start_calendar_reminder_daemon()
+def init():
+    """서비스 수명 주기 훅 (멱등): 캘린더 알림 감시 데몬 기동."""
+    start_calendar_reminder_daemon()
+
+
+def shutdown():
+    """서비스 수명 주기 훅: 알림 감시 데몬 종료를 신호한다 (블로킹하지 않음)."""
+    stop_calendar_reminder_daemon()
 

@@ -68,7 +68,7 @@ def clean_subject(subject):
     return s if s else "(제목 없음)"
 
 
-def get_db_connection():
+def _open_connection():
     """
     고성능 & 충돌 방지 설정이 적용된 SQLite 데이터베이스 커넥션 반환
     - PRAGMA journal_mode=WAL (동시 읽기/쓰기 지원)
@@ -84,6 +84,18 @@ def get_db_connection():
     conn.execute("PRAGMA busy_timeout=5000;")
     conn.execute("PRAGMA foreign_keys = ON;")
     return conn
+
+
+def get_db_connection():
+    """
+    초기화가 보장된 SQLite 커넥션 반환.
+    init_db() 는 멱등이며, 아직 실행되지 않았다면 첫 사용 시점에 실행한다.
+    서비스 모듈 임포트만으로는 DB 를 만들거나 변경하지 않는다. main.py 가 init() 을 명시적으로 호출하지만
+    그 호출 순서에 의존하지 않도록 첫 사용 시에도 초기화를 보장한다.
+    """
+    if not _is_initialized:
+        init_db()
+    return _open_connection()
 
 
 def _safe_log(msg):
@@ -472,7 +484,7 @@ def init_db():
             return
 
         _ensure_data_dir()
-        conn = get_db_connection()
+        conn = _open_connection()
         try:
             with conn:
                 # 1. emails 테이블
@@ -906,8 +918,12 @@ def init_db():
             conn.close()
 
 
-# 모듈 임포트 시 DB 자동 초기화
-init_db()
+def init():
+    """서비스 수명 주기 훅 (멱등): DB 스키마 초기화와 1회성 마이그레이션.
+
+    임포트 시점이 아니라 main.py 가 단일 인스턴스 검사를 통과한 뒤에 호출한다.
+    """
+    init_db()
 
 
 def get_calendar_reminders(only_active=False):

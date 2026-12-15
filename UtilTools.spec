@@ -48,6 +48,8 @@ hidden_imports = [
     'core.edge_widget',
     'core.rpc',
     'core.rpc_eel',
+    'core.lazy',
+    'core.lifecycle',
     'core.fullscreen_guard',
     'services',
     'services.db_service',

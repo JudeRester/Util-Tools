@@ -2236,6 +2236,11 @@ def stop_streaming() -> None:
             pass
 
 
+def shutdown() -> None:
+    """서비스 수명 주기 훅: 시세 스트리밍을 안전하게 종료한다."""
+    stop_streaming()
+
+
 def init_stock_service(edge_manager: Any = None) -> None:
     """Safe startup initializer for stock service."""
     if edge_manager and hasattr(edge_manager, "window"):

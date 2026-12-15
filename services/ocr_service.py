@@ -24,9 +24,7 @@ from typing import List, Dict, Any, Optional, Tuple
 from bottle import BaseRequest, request, response
 from PIL import Image
 from core import rpc
-import winocr
-from winrt.windows.media.ocr import OcrEngine
-from winrt.windows.globalization import Language
+from core.lazy import LazyImport
 
 from core.paths import (
     APP_DIR,
@@ -37,6 +35,32 @@ from core.paths import (
 )
 from core.logger import log_event
 from services.db_service import get_db_connection
+
+# ==============================================================================
+# 0. WinRT/winocr 지연 임포트 (첫 사용 시점에 로드, core/lazy.py 참고)
+# ==============================================================================
+# 원래의 임포트 순서(winocr -> OcrEngine -> Language)를 유지한 채 한 번에 불러온다.
+# import 문을 함수 본문에 직접 두는 이유는 PyInstaller 정적 분석이 패키지를 찾게 하기 위해서다.
+_winrt_lock = threading.Lock()
+_winrt_modules = None
+
+
+def _winrt():
+    global _winrt_modules
+    if _winrt_modules is None:
+        with _winrt_lock:
+            if _winrt_modules is None:
+                import winocr
+                from winrt.windows.media.ocr import OcrEngine
+                from winrt.windows.globalization import Language
+                _winrt_modules = {"winocr": winocr, "OcrEngine": OcrEngine, "Language": Language}
+    return _winrt_modules
+
+
+winocr = LazyImport(lambda: _winrt()["winocr"], "winocr")
+OcrEngine = LazyImport(lambda: _winrt()["OcrEngine"], "winrt.windows.media.ocr.OcrEngine")
+Language = LazyImport(lambda: _winrt()["Language"], "winrt.windows.globalization.Language")
+
 
 class _LoggerAdapter:
     def info(self, msg: str, details: str = ""):
@@ -55,7 +79,10 @@ def _ensure_ocr_dirs():
     os.makedirs(OCR_DIR, exist_ok=True)
     os.makedirs(OCR_THUMBS_DIR, exist_ok=True)
 
-_ensure_ocr_dirs()
+
+def init():
+    """서비스 수명 주기 훅 (멱등): OCR 데이터/썸네일 디렉토리 생성."""
+    _ensure_ocr_dirs()
 
 # ==============================================================================
 # 1. Transport 버퍼링 및 Source Registry (Opaque Handle 기반 수명주기 관리)
@@ -620,6 +647,7 @@ def _create_and_save_thumbnail(img: Image.Image, history_id: int) -> str:
 
         file_name = f"thumb_{history_id}.jpg"
         file_path = os.path.join(OCR_THUMBS_DIR, file_name)
+        _ensure_ocr_dirs()  # init() 이 호출되지 않은 경우에도 저장이 실패하지 않도록 보장
         thumb.save(file_path, "JPEG", quality=85)
         return file_path
     except Exception as e:

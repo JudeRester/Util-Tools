@@ -7,6 +7,7 @@ from core import rpc
 
 from core.paths import WEB_DIR, APP_DIR, BUNDLE_DIR, BROWSER_PROFILE_DIR
 import core.logger
+import core.lifecycle
 
 # 0. 백엔드 시스템 로거 초기화
 core.logger.setup_logger()
@@ -87,6 +88,10 @@ def app_cleanup():
         from core.paths import DATA_DIR
         import shutil
 
+        # 0. 백그라운드 데몬/워커/스트리밍 정리 (init 의 역순, 블로킹하지 않음)
+        #    체크포인트 이전에 쓰기 주체를 먼저 멈춘다.
+        core.lifecycle.shutdown_services()
+
         # 1. SQLite WAL 체크포인트 강제 실행 (모든 트랜잭션을 본 DB 파일에 병합)
         conn = get_db_connection()
         try:
@@ -106,13 +111,7 @@ def app_cleanup():
             except Exception:
                 pass
 
-        # 3. 주식 WebSocket 스트리밍 안전 종료
-        try:
-            services.stock_service.stop_streaming()
-        except Exception:
-            pass
-
-        # 4. 단일 인스턴스 세마포어 해제
+        # 3. 단일 인스턴스 세마포어 해제
         try:
             from core.single_instance import get_single_instance
             get_single_instance().release()
@@ -134,6 +133,11 @@ def main():
         sys.exit(0)
 
     core.logger.log_info("Lifecycle", "[Lifecycle] Utility Toolkit 시작 (하이브리드 아키텍처: Eel + pywebview Edge Widget)")
+
+    # 서비스 초기화: DB 스키마, 디렉토리, 백그라운드 데몬/워커 기동.
+    # 단일 인스턴스 검사를 통과한 뒤에만 실행한다. 두 번째 실행이 임포트나 초기화로 실행 중인 앱의 DB 상태
+    # (진행 중 전사 작업의 INTERRUPTED 처리 등)와 데몬에 영향을 주지 않게 하기 위해서다.
+    core.lifecycle.init_services()
 
     # 1. Eel 가용 포트 탐색 및 주입
     assigned_port = discover_available_port(8000, 50)

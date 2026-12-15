@@ -20,13 +20,10 @@ import traceback
 import hashlib
 from typing import List, Dict, Any, Optional
 
-import av
 import numpy as np
 from core import rpc
+from core.lazy import LazyImport
 from bottle import request, response
-import ctranslate2
-from faster_whisper import WhisperModel, decode_audio
-import sherpa_onnx
 
 from core.paths import (
     APP_DIR,
@@ -40,6 +37,41 @@ from core.logger import log_info, log_warn, log_error, log_success
 from services.db_service import get_db_connection
 
 # ==============================================================================
+# 0. 무거운 의존성 지연 임포트 (첫 사용 시점에 로드, core/lazy.py 참고)
+# ==============================================================================
+# 네이티브 DLL 로딩 순서에 민감한 패키지들이라 원래의 임포트 순서(av -> ctranslate2 -> faster_whisper -> sherpa_onnx)를
+# 유지한 채 한 번에 불러온다. 일부만 먼저 로드되어 순서가 바뀌는 것을 피하기 위해서다.
+# import 문을 함수 본문에 직접 두는 이유는 PyInstaller 정적 분석이 패키지를 찾게 하기 위해서다.
+_heavy_lock = threading.Lock()
+_heavy_modules = None
+
+
+def _heavy():
+    global _heavy_modules
+    if _heavy_modules is None:
+        with _heavy_lock:
+            if _heavy_modules is None:
+                import av
+                import ctranslate2
+                from faster_whisper import WhisperModel, decode_audio
+                import sherpa_onnx
+                _heavy_modules = {
+                    "av": av,
+                    "ctranslate2": ctranslate2,
+                    "WhisperModel": WhisperModel,
+                    "decode_audio": decode_audio,
+                    "sherpa_onnx": sherpa_onnx,
+                }
+    return _heavy_modules
+
+
+av = LazyImport(lambda: _heavy()["av"], "av")
+ctranslate2 = LazyImport(lambda: _heavy()["ctranslate2"], "ctranslate2")
+sherpa_onnx = LazyImport(lambda: _heavy()["sherpa_onnx"], "sherpa_onnx")
+WhisperModel = LazyImport(lambda: _heavy()["WhisperModel"], "faster_whisper.WhisperModel")
+decode_audio = LazyImport(lambda: _heavy()["decode_audio"], "faster_whisper.decode_audio")
+
+# ==============================================================================
 # 1. 디렉토리 및 상수 설정
 # ==============================================================================
 def _ensure_dirs():
@@ -48,7 +80,6 @@ def _ensure_dirs():
     os.makedirs(DIARIZATION_MODELS_DIR, exist_ok=True)
     os.makedirs(AUDIO_DIR, exist_ok=True)
 
-_ensure_dirs()
 
 PYANNOTE_MODEL_FILENAME = "pyannote-segmentation-3.0.onnx"
 SPEAKER_3D_MODEL_FILENAME = "3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx"
@@ -560,10 +591,28 @@ class WhisperWorker:
         self._cancelled_runs = set()
         self._active_run_id = None
         self._lock = threading.Lock()
-        self._worker_thread = threading.Thread(target=self._run_loop, daemon=True)
-        self._worker_thread.start()
+        # 생성만으로는 스레드를 띄우지 않는다. init() 또는 첫 enqueue_run() 에서 start() 로 기동한다.
+        self._worker_thread = None
+
+    def start(self):
+        """전사 워커 스레드를 기동한다 (멱등). 이미 실행 중이면 아무 것도 하지 않는다."""
+        with self._lock:
+            if self._worker_thread is not None and self._worker_thread.is_alive():
+                return
+            self._worker_thread = threading.Thread(target=self._run_loop, name="WhisperWorker", daemon=True)
+            self._worker_thread.start()
+
+    def stop(self, join_timeout: float = 0.0):
+        """워커 종료를 신호한다. 처리 중인 작업이 있으면 그 작업이 끝난 뒤 종료한다 (기본은 대기하지 않음)."""
+        thread = self._worker_thread
+        if thread is None or not thread.is_alive():
+            return
+        self._queue.put(None)
+        if join_timeout and join_timeout > 0 and thread is not threading.current_thread():
+            thread.join(join_timeout)
 
     def enqueue_run(self, run_id: int):
+        self.start()  # init() 이 호출되지 않은 경우에도 작업이 처리되도록 보장
         with self._lock:
             if run_id in self._cancelled_runs:
                 self._cancelled_runs.remove(run_id)
@@ -884,7 +933,18 @@ class WhisperWorker:
 
 
 # 전역 백그라운드 워커 인스턴스
-_worker = WhisperWorker()
+_worker = WhisperWorker()  # 생성만 하고 스레드는 init() 또는 첫 enqueue_run() 에서 기동
+
+
+def init():
+    """서비스 수명 주기 훅 (멱등): 데이터 디렉토리 생성과 전사 워커 스레드 기동."""
+    _ensure_dirs()
+    _worker.start()
+
+
+def shutdown():
+    """서비스 수명 주기 훅: 전사 워커 종료를 신호한다 (블로킹하지 않음)."""
+    _worker.stop()
 
 
 # ==============================================================================

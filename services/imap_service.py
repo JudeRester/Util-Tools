@@ -1251,11 +1251,14 @@ _poll_daemon_lock = threading.Lock()
 _last_poll_attempt_ts: float = 0.0
 
 
-def _imap_poll_daemon_loop():
+def _imap_poll_daemon_loop(stop_event=None):
     """주기적으로 imap_accounts.poll_interval_minutes를 확인하여 백그라운드 동기화 수행"""
     global _last_poll_attempt_ts
-    while True:
-        time.sleep(30)
+    if stop_event is None:
+        stop_event = threading.Event()
+    while not stop_event.is_set():
+        if stop_event.wait(30):
+            break
         try:
             if _is_sync_running:
                 continue
@@ -1313,15 +1316,37 @@ def _imap_poll_daemon_loop():
             log_event("warn", "IMAP", f"백그라운드 폴링 루프 예외: {e}")
 
 
+_poll_stop_event = None
+
+
 def start_imap_polling_daemon():
-    """IMAP 주기적 백그라운드 폴링 데몬 스레드 1회 기동"""
-    global _poll_daemon_started
+    """IMAP 주기적 백그라운드 폴링 데몬 기동 (멱등)"""
+    global _poll_daemon_started, _poll_stop_event
     with _poll_daemon_lock:
         if _poll_daemon_started:
             return
         _poll_daemon_started = True
-        t = threading.Thread(target=_imap_poll_daemon_loop, name="ImapPollingDaemon", daemon=True)
+        _poll_stop_event = threading.Event()
+        t = threading.Thread(
+            target=_imap_poll_daemon_loop, args=(_poll_stop_event,), name="ImapPollingDaemon", daemon=True
+        )
         t.start()
 
 
-start_imap_polling_daemon()
+def stop_imap_polling_daemon():
+    """폴링 데몬 종료를 신호한다 (블로킹하지 않음). 진행 중인 동기화 워커는 스스로 마무리된다."""
+    global _poll_daemon_started
+    with _poll_daemon_lock:
+        if _poll_stop_event is not None:
+            _poll_stop_event.set()
+        _poll_daemon_started = False
+
+
+def init():
+    """서비스 수명 주기 훅 (멱등): IMAP 폴링 데몬 기동."""
+    start_imap_polling_daemon()
+
+
+def shutdown():
+    """서비스 수명 주기 훅: IMAP 폴링 데몬 종료를 신호한다 (블로킹하지 않음)."""
+    stop_imap_polling_daemon()

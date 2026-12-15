@@ -24,6 +24,7 @@ import argparse
 import subprocess
 import importlib
 import py_compile
+import threading
 from pathlib import Path
 
 # Windows 콘솔 UTF-8 출력 보장
@@ -180,6 +181,11 @@ def verify_services_introspection(reporter: VerificationReporter) -> bool:
     services_dir = BASE_DIR / "services"
     service_files = sorted([f for f in services_dir.glob("*.py") if f.name != "__init__.py"])
 
+    import core.paths as core_paths
+
+    # 임포트만으로는 스레드를 기동하거나 DB 를 만들면 안 된다 (init() 훅에서만 수행)
+    threads_before = {th.ident for th in threading.enumerate()}
+
     imported_modules = []
     for f in service_files:
         module_name = f"services.{f.stem}"
@@ -191,10 +197,28 @@ def verify_services_introspection(reporter: VerificationReporter) -> bool:
         except Exception as e:
             errors.append(f"Failed to import {module_name}: {e}")
 
-    # SQLite DB 초기화 검증
+    started = sorted(th.name for th in threading.enumerate() if th.ident not in threads_before)
+    if started:
+        errors.append(f"Import side effect: threads started at import time: {', '.join(started)}")
+    if os.path.exists(core_paths.DB_PATH):
+        errors.append(f"Import side effect: DB file created at import time: {core_paths.DB_PATH}")
+
+    # 지연 임포트 의존성(av, ctranslate2, winocr 등)이 실제로 불러와지는지 점검
+    lazy_failures = {}
+    try:
+        import core.lazy as core_lazy
+        lazy_results = core_lazy.resolve_all()
+        lazy_failures = {name: msg for name, msg in lazy_results.items() if msg}
+        for name, msg in lazy_failures.items():
+            errors.append(f"Lazy dependency '{name}' failed to import: {msg}")
+    except Exception as e:
+        lazy_results = {}
+        errors.append(f"Lazy dependency check failed: {e}")
+
+    # SQLite DB 초기화 검증 (env_isolation 이 지정한 임시 DB 에서 수행)
     try:
         import services.db_service as db_service
-        db_service.init_db()
+        db_service.init()
         with db_service.get_db_connection() as conn:
             cursor = conn.cursor()
             cursor.execute("SELECT count(*) FROM sqlite_master WHERE type='table'")
@@ -210,7 +234,8 @@ def verify_services_introspection(reporter: VerificationReporter) -> bool:
             "Backend Services Introspection & SQLite DB",
             True,
             duration_ms,
-            f"Introspected {len(imported_modules)} services, SQLite verified ({table_count} tables active)"
+            f"Introspected {len(imported_modules)} services (no import-time side effects), "
+            f"{len(lazy_results)} lazy dependencies resolved, SQLite verified ({table_count} tables active)"
         )
         return True
     else:
