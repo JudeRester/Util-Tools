@@ -12,6 +12,7 @@ import base64
 import webbrowser
 from typing import Dict, Any, List, Optional
 from core import rpc
+from core import dialogs
 from services.db_service import get_db_connection
 from core.logger import log_event
 
@@ -239,24 +240,18 @@ def clear_qr_history(action_type: Optional[str] = None) -> Dict[str, Any]:
 def save_qr_image_dialog(base64_data: str, default_filename: str = "qrcode.png") -> Dict[str, Any]:
     """생성된 QR 코드 이미지를 파일 다이얼로그를 통해 저장"""
     try:
-        import tkinter as tk
-        from tkinter import filedialog
 
         if "," in base64_data:
             base64_data = base64_data.split(",", 1)[1]
 
         image_bytes = base64.b64decode(base64_data)
 
-        root = tk.Tk()
-        root.withdraw()
-        root.attributes('-topmost', True)
-        file_path = filedialog.asksaveasfilename(
+        file_path = dialogs.save_file(
             title="QR 코드 이미지 저장",
             initialfile=default_filename,
             defaultextension=".png",
             filetypes=[("PNG Image", "*.png"), ("모든 파일", "*.*")]
         )
-        root.destroy()
 
         if not file_path:
             return {"status": "cancelled", "path": ""}

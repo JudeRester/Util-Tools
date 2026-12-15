@@ -11,6 +11,7 @@ import base64
 import zipfile
 import datetime
 from core import rpc
+from core import dialogs
 from PIL import Image, ImageStat
 import core.logger
 
@@ -29,13 +30,8 @@ def _decode_base64_image(image_data_base64: str) -> Image.Image:
 def pick_image_file():
     """탐색기 파일 대화상자를 열어 이미지 파일 선택"""
     try:
-        import tkinter as tk
-        from tkinter import filedialog
 
-        root = tk.Tk()
-        root.withdraw()
-        root.attributes('-topmost', True)
-        file_path = filedialog.askopenfilename(
+        file_path = dialogs.open_file(
             title='슬라이스할 이미지 파일 선택',
             filetypes=[
                 ('이미지 파일 (*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif)', '*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif'),
@@ -45,7 +41,6 @@ def pick_image_file():
                 ('모든 파일 (*.*)', '*.*')
             ]
         )
-        root.destroy()
 
         if not file_path:
             return {'status': 'cancelled'}
@@ -61,14 +56,8 @@ def pick_image_file():
 def pick_output_folder():
     """탐색기 폴더 선택 대화상자"""
     try:
-        import tkinter as tk
-        from tkinter import filedialog
 
-        root = tk.Tk()
-        root.withdraw()
-        root.attributes('-topmost', True)
-        folder_path = filedialog.askdirectory(title='슬라이스 조각들을 저장할 대상 폴더 선택')
-        root.destroy()
+        folder_path = dialogs.pick_folder(title='슬라이스 조각들을 저장할 대상 폴더 선택')
 
         if not folder_path:
             return {'status': 'cancelled'}
@@ -183,13 +172,7 @@ def slice_and_save_to_folder(image_data_base64: str, slice_boxes: list, folder_p
     """
     try:
         if not folder_path:
-            import tkinter as tk
-            from tkinter import filedialog
-            root = tk.Tk()
-            root.withdraw()
-            root.attributes('-topmost', True)
-            folder_path = filedialog.askdirectory(title='슬라이스 조각들을 저장할 대상 폴더 선택')
-            root.destroy()
+            folder_path = dialogs.pick_folder(title='슬라이스 조각들을 저장할 대상 폴더 선택')
 
             if not folder_path:
                 return {'status': 'cancelled'}
@@ -254,19 +237,13 @@ def slice_and_export_zip(image_data_base64: str, slice_boxes: list, default_zip_
     모든 슬라이스 조각들을 메모리에서 잘라 단일 ZIP 아카이브 파일로 저장
     """
     try:
-        import tkinter as tk
-        from tkinter import filedialog
 
-        root = tk.Tk()
-        root.withdraw()
-        root.attributes('-topmost', True)
-        zip_save_path = filedialog.asksaveasfilename(
+        zip_save_path = dialogs.save_file(
             title='슬라이스 압축 ZIP 파일 저장',
             initialfile=default_zip_name if default_zip_name.endswith('.zip') else f"{default_zip_name}.zip",
             defaultextension='.zip',
             filetypes=[('ZIP 압축 파일 (*.zip)', '*.zip'), ('모든 파일 (*.*)', '*.*')]
         )
-        root.destroy()
 
         if not zip_save_path:
             return {'status': 'cancelled'}

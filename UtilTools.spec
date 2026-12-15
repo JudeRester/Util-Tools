@@ -50,6 +50,7 @@ hidden_imports = [
     'core.rpc_eel',
     'core.lazy',
     'core.lifecycle',
+    'core.dialogs',
     'core.fullscreen_guard',
     'services',
     'services.db_service',

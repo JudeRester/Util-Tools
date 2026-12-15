@@ -11,6 +11,7 @@ import json
 import zipfile
 import datetime
 from core import rpc
+from core import dialogs
 from core.paths import APP_DIR, BUNDLE_DIR, DATA_DIR, DB_PATH
 from services.db_service import get_db_connection
 import core.logger
@@ -246,8 +247,6 @@ def export_toolkit_to_file(selected_keys=None, preferred_format="json"):
     - 브라우저 WebSocket으로 수십 MB의 데이터를 전송하지 않으므로 메모리 부하 0
     """
     try:
-        import tkinter as tk
-        from tkinter import filedialog
 
         if not selected_keys:
             selected_keys = list(DATA_REGISTRY.keys())
@@ -255,10 +254,7 @@ def export_toolkit_to_file(selected_keys=None, preferred_format="json"):
         now_str = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
         default_name = f"utility-toolkit-backup-{now_str}.json"
 
-        root = tk.Tk()
-        root.withdraw()
-        root.attributes('-topmost', True)
-        save_path = filedialog.asksaveasfilename(
+        save_path = dialogs.save_file(
             title="통합 백업 파일 저장 위치 선택",
             initialfile=default_name,
             defaultextension=".json",
@@ -268,7 +264,6 @@ def export_toolkit_to_file(selected_keys=None, preferred_format="json"):
                 ("모든 파일 (*.*)", "*.*")
             ]
         )
-        root.destroy()
 
         if not save_path:
             return {"status": "cancelled"}
@@ -312,13 +307,8 @@ def pick_backup_file_and_get_summary():
     브라우저에는 오직 '모듈별 요약 정보(이름, 아이콘, 항목 수)'만 반환
     """
     try:
-        import tkinter as tk
-        from tkinter import filedialog
 
-        root = tk.Tk()
-        root.withdraw()
-        root.attributes('-topmost', True)
-        file_path = filedialog.askopenfilename(
+        file_path = dialogs.open_file(
             title="복원할 백업 파일(.json 또는 .zip) 선택",
             filetypes=[
                 ("백업 파일 (*.json;*.zip)", "*.json;*.zip"),
@@ -327,7 +317,6 @@ def pick_backup_file_and_get_summary():
                 ("모든 파일 (*.*)", "*.*")
             ]
         )
-        root.destroy()
 
         if not file_path:
             return {"status": "cancelled"}

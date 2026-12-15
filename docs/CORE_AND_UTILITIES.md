@@ -129,6 +129,20 @@ env_isolation.bootstrap()
   - 프로세스 종료 시 임시 디렉토리를 삭제한다. 자식 프로세스는 환경 변수를 상속해 같은 디렉토리를 재사용하며 삭제하지 않는다.
 - **제약**: 임시 `APP_DIR`에는 Whisper 모델 같은 대용량 파일이 없다. 모델이 필요한 테스트는 `WhisperModel` 등을 모킹해야 한다.
 
+### 1-9. 파일/폴더 선택 대화상자 (`core/dialogs.py`)
+- 서비스는 `tkinter`를 직접 임포트하지 않고 `core.dialogs`만 사용한다. `tkinter` 임포트는 `core/dialogs.py`의 백엔드 메서드 안에만 있다.
+- API는 tkinter `filedialog`와 같은 인자를 쓴다. 취소하면 빈 문자열(`open_files`는 빈 튜플)을 반환한다.
+
+| 함수 | 대체한 호출 |
+|---|---|
+| `open_file(title, filetypes, initialdir)` | `askopenfilename` |
+| `open_files(title, filetypes, initialdir)` | `askopenfilenames` |
+| `save_file(title, initialfile, defaultextension, filetypes, initialdir)` | `asksaveasfilename` |
+| `pick_folder(title, initialdir)` | `askdirectory` |
+
+- 적용 범위는 10개 서비스(`backup`, `csv`, `dialog`, `diff`, `email`, `image`, `markdown`, `mock_data`, `ocr`, `qr`)의 23곳이다.
+- 백엔드는 `dialogs.set_backend()`로 교체한다. 현재는 호출한 스레드에서 숨김 최상위 `Tk` 루트를 만들고 항상 파괴하는 `TkinterBackend`만 있다. WebView2 전환(Task 17)에서 PoC 결과에 따라 다른 백엔드를 추가한다.
+
 ---
 
 ## 2. ⚡ 메모리 최적화 및 유휴 자원 자동 회수 엔진

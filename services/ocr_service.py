@@ -24,6 +24,7 @@ from typing import List, Dict, Any, Optional, Tuple
 from bottle import BaseRequest, request, response
 from PIL import Image
 from core import rpc
+from core import dialogs
 from core.lazy import LazyImport
 
 from core.paths import (
@@ -884,20 +885,14 @@ def open_ocr_file_dialog() -> Dict[str, Any]:
     프론트엔드에는 안전한 opaque source_id 및 이미지 메타데이터만 반환합니다.
     """
     try:
-        import tkinter as tk
-        from tkinter import filedialog
 
-        root = tk.Tk()
-        root.withdraw()
-        root.attributes("-topmost", True)
-        file_selected = filedialog.askopenfilename(
+        file_selected = dialogs.open_file(
             title="인식할 이미지 파일 선택",
             filetypes=[
                 ("이미지 파일", "*.png;*.jpg;*.jpeg;*.bmp;*.webp;*.tiff"),
                 ("모든 파일", "*.*")
             ]
         )
-        root.destroy()
 
         if not file_selected:
             return {"status": "cancelled", "source_id": ""}

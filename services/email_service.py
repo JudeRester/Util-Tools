@@ -5,9 +5,8 @@ import time
 import re
 from email import policy
 from email.parser import BytesParser
-import tkinter as tk
-from tkinter import filedialog
 from core import rpc
+from core import dialogs
 from core.paths import APP_DIR, DATA_DIR, EMAILS_DIR
 from services.db_service import get_db_connection, clean_subject as db_clean_subject
 
@@ -481,16 +480,12 @@ def save_email_attachment_dialog(email_id, attachment_index=0, filename=None):
         initial_name = target_att["filename"]
         ext = os.path.splitext(initial_name)[1]
         
-        root = tk.Tk()
-        root.withdraw()
-        root.attributes('-topmost', True)
-        save_path = filedialog.asksaveasfilename(
+        save_path = dialogs.save_file(
             title="첨부파일 저장",
             initialfile=initial_name,
             defaultextension=ext,
             filetypes=[("기본 확장자", f"*{ext}"), ("모든 파일", "*.*")] if ext else [("모든 파일", "*.*")]
         )
-        root.destroy()
         
         if not save_path:
             return {"status": "cancelled", "message": "저장이 취소되었습니다."}
@@ -516,11 +511,7 @@ def save_all_email_attachments_dialog(email_id):
         if not attachments:
             return {"status": "error", "message": "해당 메일에 첨부파일이 없습니다."}
             
-        root = tk.Tk()
-        root.withdraw()
-        root.attributes('-topmost', True)
-        dest_dir = filedialog.askdirectory(title="첨부파일들을 일괄 저장할 대상 폴더 선택")
-        root.destroy()
+        dest_dir = dialogs.pick_folder(title="첨부파일들을 일괄 저장할 대상 폴더 선택")
         
         if not dest_dir:
             return {"status": "cancelled", "message": "저장이 취소되었습니다."}
@@ -571,15 +562,11 @@ def get_email_categories():
 @rpc.expose
 def import_eml_files_dialog():
     """Tkinter 파일 다이얼로그를 통해 여러 EML 파일을 선택하여 SQLite DB에 추가"""
-    root = tk.Tk()
-    root.withdraw()
-    root.attributes("-topmost", True)
     
-    file_paths = filedialog.askopenfilenames(
+    file_paths = dialogs.open_files(
         title="가져올 .eml 이메일 파일들을 선택하세요",
         filetypes=[("Email Messages", "*.eml *.msg"), ("All Files", "*.*")]
     )
-    root.destroy()
     
     if not file_paths:
         return {"success": False, "message": "파일 선택이 취소되었습니다."}
@@ -675,12 +662,8 @@ def import_eml_files_dialog():
 @rpc.expose
 def import_eml_folder_dialog():
     """폴더 내의 모든 .eml 파일을 재귀적으로 탐색하여 일괄 SQLite DB에 등록 (프로그레스 지원)"""
-    root = tk.Tk()
-    root.withdraw()
-    root.attributes("-topmost", True)
     
-    folder_path = filedialog.askdirectory(title="EML 파일들이 들어있는 폴더를 선택하세요")
-    root.destroy()
+    folder_path = dialogs.pick_folder(title="EML 파일들이 들어있는 폴더를 선택하세요")
     
     if not folder_path:
         return {"success": False, "message": "폴더 선택이 취소되었습니다."}
