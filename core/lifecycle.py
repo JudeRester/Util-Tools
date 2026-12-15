@@ -15,7 +15,8 @@ from __future__ import annotations
 
 import importlib
 import sys
-from typing import Iterable, List, Optional
+import threading
+from typing import Callable, Iterable, List, Optional
 
 
 def _resolve_modules(modules: Optional[Iterable[str]]) -> List[str]:
@@ -74,3 +75,23 @@ def shutdown_services(modules: Optional[Iterable[str]] = None) -> List[str]:
         except Exception as exc:
             _log("error", f"{name}.shutdown() 실패: {exc}", exc=exc)
     return stopped
+
+
+def run_once(func: Callable[[], None]) -> Callable[[], None]:
+    """func 를 스레드 안전하게 최초 1회만 실행하는 함수를 돌려준다. 이후 호출은 즉시 반환한다.
+
+    종료 처리는 트레이 on_exit 와 main() 의 finally 양쪽에서 불린다. 재시작 중에는 세마포어가 먼저 풀려
+    새 프로세스가 DB 를 열기 시작하므로, 두 번째 실행이 wal_checkpoint/임시 폴더 삭제를 되풀이하면 안 된다.
+    func 가 예외를 던져도 다시 실행하지 않는다.
+    """
+    lock = threading.Lock()
+    state = {"started": False}
+
+    def wrapper() -> None:
+        with lock:
+            if state["started"]:
+                return
+            state["started"] = True
+        func()
+
+    return wrapper

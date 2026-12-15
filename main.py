@@ -135,12 +135,15 @@ def main():
         core.logger.log_warn("Lifecycle", f"Stock service initialization notice: {e}")
 
     # 2. 통합 종료 핸들러 정의
-    def shutdown_all():
+    def _shutdown_all():
         try:
             edge_manager.destroy()
         except Exception:
             pass
         app_cleanup()
+
+    # 트레이 on_exit 와 finally 양쪽에서 호출되므로 한 번만 실행한다.
+    shutdown_all = core.lifecycle.run_once(_shutdown_all)
 
     # 3. 백그라운드 트레이 및 Eel 웹서버 시작 (Non-blocking)
     tray_manager = TrayManager(BUNDLE_DIR, start_options, on_exit=shutdown_all, edge_manager=edge_manager)

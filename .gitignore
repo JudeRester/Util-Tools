@@ -34,7 +34,7 @@ calendar_cache.json
 diagrams.json
 app_settings.json
 emails.json
-emails/
+/emails/
 *.eml
 *.local.json
 *.log
@@ -48,7 +48,7 @@ redmine_*_cache.*
 scratch/
 
 # SQLite Database & Storage
-data/
+/data/
 *.db
 *.db-wal
 *.db-shm
@@ -59,6 +59,6 @@ data/
 !*.example.json
 
 # AI Models & Vector Cache
-models/
+/models/
 *.onnx
 embeddings_cache.json
