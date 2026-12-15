@@ -147,6 +147,32 @@ class TestRepositoryProfiles(unittest.TestCase):
         self.assertEqual(sorted(resolution.enabled), sorted(result["included"]))
 
 
+class TestImportHasNoSideEffects(unittest.TestCase):
+    """UtilTools.spec 이 PyInstaller 프로세스에서 build_profile 을 임포트해도 격리/DB 래핑 같은 부작용이 없어야 한다."""
+
+    def test_import_and_spec_inputs_do_not_bootstrap_or_touch_data_dir(self):
+        import subprocess
+        code = (
+            "import os, sys, json\n"
+            "sys.path.insert(0, os.path.join(%r, 'scripts'))\n"
+            "import build_profile\n"
+            "assert 'env_isolation' not in sys.modules, 'env_isolation imported'\n"
+            "assert not any(m.startswith('core') for m in sys.modules), 'core imported at import time'\n"
+            "import sqlite3; original = sqlite3.connect\n"
+            "before = sorted(os.listdir(%r)) if os.path.isdir(%r) else None\n"
+            "result = build_profile.spec_inputs(%r, 'lite')\n"
+            "assert sqlite3.connect is original, 'sqlite3.connect was wrapped'\n"
+            "assert 'env_isolation' not in sys.modules\n"
+            "after = sorted(os.listdir(%r)) if os.path.isdir(%r) else None\n"
+            "assert before == after, (before, after)\n"
+            "print('ok', len(result['included']))\n"
+        ) % (_ROOT, os.path.join(_ROOT, "data"), os.path.join(_ROOT, "data"), _ROOT, os.path.join(_ROOT, "data"), os.path.join(_ROOT, "data"))
+        env = {k: v for k, v in os.environ.items() if not k.startswith("UTILTOOLS_")}
+        proc = subprocess.run([_sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", env=env, cwd=_ROOT)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("ok 19", proc.stdout)
+
+
 class TestSpecWiring(unittest.TestCase):
     """UtilTools.spec 을 PyInstaller 스텁으로 실행해 프로파일 값이 연결되는지 확인한다."""
 
@@ -199,6 +225,8 @@ class TestSpecWiring(unittest.TestCase):
             self.assertIn(name, collected)
         analysis = captured["Analysis"][0]
         self.assertIn("services.whisper_service", analysis.kwargs["hiddenimports"])
+        for name in ("winocr", "winrt.windows.media.ocr", "winrt.windows.graphics.imaging"):
+            self.assertIn(name, analysis.kwargs["hiddenimports"])
         self.assertEqual(len(analysis.datas), 6)
         self.assertEqual(captured["COLLECT"][0].kwargs["name"], "UtilTools")
 
@@ -213,6 +241,11 @@ class TestSpecWiring(unittest.TestCase):
             self.assertNotIn(dotted, hidden)
         for dotted in ("services.email_service", "services.diff_service", "services.db_service", "services.system_service"):
             self.assertIn(dotted, hidden)
+        for name in ("winocr", "winrt.windows.media.ocr", "winrt.windows.globalization",
+                     "winrt.windows.storage.streams", "winrt.windows.graphics.imaging"):
+            self.assertNotIn(name, hidden)
+        for name in ("numpy", "websocket", "core.modules", "pystray._win32"):
+            self.assertIn(name, hidden)
         self.assertIn("onnxruntime", analysis.kwargs["excludes"])
         self.assertEqual(sorted(d[0] for d in analysis.datas), ["modules/diff/manifest.json", "web/js/diff_checker.js", "web/js/ocr_service_panel.js"])
         self.assertEqual(captured["COLLECT"][0].kwargs["name"], "UtilTools-lite")

@@ -25,10 +25,12 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _ROOT)
 sys.path.insert(0, os.path.join(_ROOT, "scripts"))
 
-import env_isolation  # core 임포트 전에 호출: 실제 data/app.db 보호
-env_isolation.bootstrap()
 
-import core.modules as modules_mod  # noqa: E402
+
+def _modules():
+    """core.modules 를 처음 쓸 때 임포트한다. UtilTools.spec 이 이 모듈을 임포트해도 부작용이 없게 하려는 것이다."""
+    import core.modules as modules_mod
+    return modules_mod
 
 PROFILES_FILE = "build_profiles.json"
 DEFAULT_PROFILE = "full"
@@ -89,7 +91,7 @@ def plan(root: str = _ROOT, profile_name: str = DEFAULT_PROFILE) -> Dict[str, An
     exclude_data = _str_list(profile.get("exclude_data"), f"{profile_name}.exclude_data")
     keep_packages = set(_str_list(data.get("keep_packages"), "keep_packages"))
 
-    specs, invalid = modules_mod.discover(os.path.join(root, "modules"))
+    specs, invalid = _modules().discover(os.path.join(root, "modules"))
     if invalid:
         raise BuildProfileError("매니페스트 오류: " + "; ".join(f"{k}: {', '.join(v)}" for k, v in invalid.items()))
     for module_id in requested:
@@ -106,7 +108,7 @@ def plan(root: str = _ROOT, profile_name: str = DEFAULT_PROFILE) -> Dict[str, An
             if spec.id not in excluded and any(dep in excluded for dep in spec.depends):
                 excluded.add(spec.id)
                 changed = True
-    order = modules_mod.sort_modules(specs)
+    order = _modules().sort_modules(specs)
     included = [m for m in order if m not in excluded]
     cascaded = [m for m in order if m in excluded and m not in requested]
 
@@ -180,6 +182,8 @@ def spec_inputs(root: str = _ROOT, profile_name: Optional[str] = None) -> Dict[s
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    import env_isolation  # core 임포트 전에 호출: 실제 data/app.db 보호 (CLI 실행에서만)
+    env_isolation.bootstrap()
     args = list(sys.argv[1:] if argv is None else argv)
     flags = {a for a in args if a.startswith("--")}
     names = [a for a in args if not a.startswith("--")]

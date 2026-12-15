@@ -77,7 +77,10 @@ hidden_imports = [
     'winrt.windows.globalization',
     'winrt.windows.storage.streams',
     'winrt.windows.graphics.imaging',
-] + PROFILE['services'] + onnx_hidden + tok_hidden + webview_hidden + pythonnet_hidden + winocr_hidden + winrt_hidden
+]
+# 프로파일에서 뺀 패키지(winocr, winrt.* 등)는 hidden import 에서도 뺀다
+hidden_imports = [h for h in hidden_imports if h.split('.')[0] not in EXCLUDED_PACKAGES]
+hidden_imports += PROFILE['services'] + onnx_hidden + tok_hidden + webview_hidden + pythonnet_hidden + winocr_hidden + winrt_hidden
 
 
 a = Analysis(
