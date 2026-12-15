@@ -173,6 +173,7 @@
       ],
       "get_modules": [
         "web/js/module_loader.js",
+        "web/js/module_manager.js",
         "web/js/widget_modules.js"
       ],
       "get_note_categories": [
@@ -368,6 +369,9 @@
       ],
       "save_mock_data_excel_dialog": [
         "web/js/mock_data_studio.js"
+      ],
+      "save_module_settings": [
+        "web/js/module_manager.js"
       ],
       "save_note_category": [
         "web/js/notes.js"
@@ -839,6 +843,9 @@
       ],
       "save_mock_data_excel_dialog": [
         "services/mock_data_service.py"
+      ],
+      "save_module_settings": [
+        "services/system_service.py"
       ],
       "save_note_category": [
         "services/notes_service.py"

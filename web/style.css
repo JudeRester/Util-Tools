@@ -11996,3 +11996,21 @@ input[type="checkbox"] {
     background: rgba(51, 65, 85, 0.8);
 }
 
+/* ===== 기능 관리 ===== */
+.module-banner { background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.4); color: #fbbf24; padding: 10px 12px; border-radius: 8px; font-size: 0.85rem; margin-bottom: 12px; }
+.module-group { margin-bottom: 14px; }
+.module-group-title { font-size: 0.8rem; font-weight: 700; color: var(--text-secondary, #94a3b8); margin: 4px 2px 6px; }
+.module-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-card); margin-bottom: 6px; }
+.module-row[data-on="0"] .module-row-name { opacity: 0.65; }
+.module-row-icon { font-size: 1.3rem; width: 30px; text-align: center; flex-shrink: 0; }
+.module-row-text { flex: 1; min-width: 0; }
+.module-row-name { font-weight: 600; font-size: 0.92rem; }
+.module-row-desc, .module-row-deps { font-size: 0.78rem; color: var(--text-secondary, #94a3b8); margin-top: 2px; }
+.module-badge { margin-left: 6px; font-size: 0.68rem; padding: 1px 6px; border-radius: 6px; font-weight: 600; }
+.module-switch { position: relative; width: 42px; height: 24px; flex-shrink: 0; }
+.module-switch input { opacity: 0; width: 0; height: 0; }
+.module-switch-slider { position: absolute; inset: 0; background: #475569; border-radius: 24px; cursor: pointer; transition: background 0.2s; }
+.module-switch-slider::before { content: ""; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: transform 0.2s; }
+.module-switch input:checked + .module-switch-slider { background: var(--accent-color); }
+.module-switch input:checked + .module-switch-slider::before { transform: translateX(18px); }
+.module-switch input:disabled + .module-switch-slider { opacity: 0.45; cursor: not-allowed; }

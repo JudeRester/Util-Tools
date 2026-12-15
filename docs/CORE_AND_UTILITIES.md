@@ -180,6 +180,14 @@ env_isolation.bootstrap()
 - **위젯**: `web/js/widget_modules.js`가 `widget.html`의 탭을 매니페스트의 `widget_tab`에 맞춘다. 비활성 모듈의 탭 버튼과 패널을 제거하고, 활성 탭이 제거되면 남은 첫 탭을 연다.
 - **검증**: `scripts/frontend_harness.py`가 격리된 Eel 서버와 헤드리스 Chrome(임시 프로파일)을 CDP로 제어한다. `python -m unittest tests.test_frontend_smoke tests.test_frontend_modules tests.test_frontend_widget`는 Chrome/Edge가 없으면 건너뛴다.
 
+### 1-12. 기능 관리 (`web/js/module_manager.js`, `save_module_settings`)
+- **위치**: `system` 탭의 "기능 관리" 버튼 → `#module-manager-modal`. 핵심 모듈은 스위치가 잠겨 있다.
+- **저장**: `eel.save_module_settings({id: bool})` 이 `app_settings.json` 의 `modules` 항목에 기본값과 다른 값만 저장한다(기본값으로 되돌리면 항목이 지워진다). 다른 설정 키는 보존된다.
+- **의존 관계**: 계산은 백엔드 `core.modules.plan_overrides` 가 한다. 끄면 전이적 의존자가 함께 꺼지고, 켜면 필요한 모듈이 함께 켜진다. 연쇄 변경이 있으면 UI 가 `showAppConfirm` 으로 먼저 확인한다.
+- **거부**: 알 수 없는 id, 불리언이 아닌 값, 핵심 모듈 끄기, 충돌하는 요청은 `invalid_module_settings` 로 거부하고 파일을 바꾸지 않는다.
+- **적용 시점**: 재시작 후 적용된다. 응답의 `pending_restart`(`required`, `will_enable`, `will_disable`, `enabled_after`)로 "재시작 필요" 배지와 "지금 재시작" 버튼을 표시한다.
+- **테스트**: `tests/test_module_settings.py`(백엔드), `tests/test_frontend_module_manager.py`(헤드리스 Chrome).
+
 ---
 
 ## 2. ⚡ 메모리 최적화 및 유휴 자원 자동 회수 엔진

@@ -277,13 +277,45 @@ def get_system_metrics():
 
 @rpc.expose
 def get_modules():
-    """프론트엔드 모듈 로더가 쓰는 기능 모듈 목록 (매니페스트와 설정을 반영한 상태 포함)"""
+    """기능 모듈 목록: 프론트엔드 모듈 로더와 기능 관리 화면이 쓴다 (매니페스트, 현재 상태, 재시작 필요 여부)"""
     try:
         import core.modules as module_loader
         registry = module_loader.load_modules()
-        return {"status": "success", "data": registry.describe(), "warnings": list(registry.warnings)}
+        return {
+            "status": "success",
+            "data": registry.describe(),
+            "warnings": list(registry.warnings),
+            "pending_restart": registry.pending_restart(),
+        }
     except Exception as e:
         return {"status": "error", "message": str(e), "data": []}
+
+
+@rpc.expose
+def save_module_settings(changes):
+    """기능 모듈 켜기/끄기 변경을 app_settings.json 에 저장한다. 변경은 앱을 재시작해야 적용된다.
+
+    changes: {모듈 id: true/false}. 의존성 연쇄를 반영해 저장하고 함께 바뀐 모듈을 알려 준다.
+    """
+    import core.modules as module_loader
+    from services import settings_service
+    try:
+        registry = module_loader.load_modules()
+        plan = module_loader.plan_overrides(registry.specs, module_loader.read_enabled_overrides(), changes)
+        if not settings_service.save_settings_to_file({module_loader.SETTINGS_KEY: plan["overrides"]}):
+            return {"status": "error", "message": "설정 파일을 저장하지 못했습니다."}
+        core.logger.log_info("Modules", f"기능 모듈 설정 저장: {plan['overrides']}")
+        return {
+            "status": "success",
+            "auto_enabled": plan["auto_enabled"],
+            "auto_disabled": plan["auto_disabled"],
+            "pending_restart": registry.pending_restart(plan["overrides"]),
+            "data": registry.describe(),
+        }
+    except module_loader.ModuleSettingsError as e:
+        return {"status": "error", "code": "invalid_module_settings", "message": str(e)}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
 
 
 @rpc.expose

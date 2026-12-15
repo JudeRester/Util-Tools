@@ -452,7 +452,7 @@ class TestRepositoryManifests(unittest.TestCase):
         import re
         with open(_os.path.join(ROOT_DIR, "web", "index.html"), encoding="utf-8") as f:
             static = set(re.findall(r'<script src="js/([^"]+)"', f.read()))
-        core_scripts = {"module_loader.js", "console.js", "drag_drop.js", "app.js"}
+        core_scripts = {"module_loader.js", "console.js", "drag_drop.js", "app.js", "module_manager.js"}
         for spec_ in self.specs.values():
             if spec_.core:
                 core_scripts.update(spec_.frontend.get("scripts", []))

@@ -312,7 +312,7 @@ class TestWholeGroupDisabled(unittest.TestCase):
 
 
 
-CORE_STARTUP_SCRIPTS = {"module_loader.js", "console.js", "drag_drop.js", "system.js", "backup.js", "app.js"}
+CORE_STARTUP_SCRIPTS = {"module_loader.js", "console.js", "drag_drop.js", "system.js", "module_manager.js", "backup.js", "app.js"}
 EAGER_SCRIPTS = {"ai_search.js"}
 LAZY_TABS = ["launch", "generator", "jsrunner", "notes", "redmine", "calendar", "emails", "csv", "markdown",
              "mermaid", "slicer", "whisper", "ocr", "diff", "qr"]

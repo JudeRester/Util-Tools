@@ -222,6 +222,89 @@ def sort_modules(specs: Dict[str, ModuleSpec]) -> List[str]:
     return ordered
 
 
+class ModuleSettingsError(ValueError):
+    """사용자가 요청한 모듈 설정 변경이 규칙에 맞지 않을 때(코어 비활성화, 의존성 충돌 등)."""
+
+
+def _transitive(specs: Dict[str, ModuleSpec], module_id: str, forward: bool) -> List[str]:
+    """forward=True 이면 module_id 가 필요로 하는 모듈 전체, False 이면 module_id 를 필요로 하는 모듈 전체."""
+    seen: List[str] = []
+    stack = [module_id]
+    while stack:
+        current = stack.pop()
+        if forward:
+            neighbors = specs[current].depends
+        else:
+            neighbors = tuple(m for m, s in specs.items() if current in s.depends)
+        for neighbor in neighbors:
+            if neighbor not in seen and neighbor != module_id:
+                seen.append(neighbor)
+                stack.append(neighbor)
+    return seen
+
+
+def plan_overrides(specs: Dict[str, ModuleSpec], current: Optional[Dict[str, Any]],
+                   requested: Dict[str, Any]) -> Dict[str, Any]:
+    """모듈 활성 설정 변경 요청을 검증하고 의존성 연쇄를 반영한 최종 설정을 계산한다.
+
+    - requested 는 {모듈 id: 활성 여부} 의 부분 맵이다. current(저장된 설정) 위에 적용한다.
+    - 코어 모듈은 끌 수 없고, 알 수 없는 id 와 bool 이 아닌 값은 거부한다.
+    - 켜는 모듈이 필요로 하는 모듈은 함께 켠다(auto_enabled). 끄는 모듈에 의존하는 모듈은 함께 끈다(auto_disabled).
+    - 같은 요청에서 A 를 켜면서 A 가 필요로 하는 B 를 끄면 충돌이므로 거부한다.
+    - 반환하는 overrides 는 기본값과 다른 항목만 담는다. specs 에 없는 기존 키는 그대로 보존한다.
+    """
+    current = current if isinstance(current, dict) else {}
+    if not isinstance(requested, dict):
+        raise ModuleSettingsError("변경 요청은 {모듈 id: true/false} 형식이어야 합니다")
+    for module_id, value in requested.items():
+        if module_id not in specs:
+            raise ModuleSettingsError(f"알 수 없는 모듈입니다: {module_id}")
+        if not isinstance(value, bool):
+            raise ModuleSettingsError(f"'{module_id}' 의 값은 true/false 여야 합니다")
+        if specs[module_id].core and value is False:
+            raise ModuleSettingsError(f"코어 모듈 '{module_id}' 는 비활성화할 수 없습니다")
+
+    def effective(module_id: str) -> bool:
+        spec = specs[module_id]
+        if spec.core:
+            return True
+        value = current.get(module_id, spec.default_enabled)
+        return value if isinstance(value, bool) else spec.default_enabled
+
+    desired = {module_id: effective(module_id) for module_id in specs}
+    for module_id, value in requested.items():
+        desired[module_id] = value
+
+    for module_id, value in requested.items():
+        if value is True:
+            for dep in _transitive(specs, module_id, forward=True):
+                if requested.get(dep) is False:
+                    raise ModuleSettingsError(f"'{module_id}' 는 '{dep}' 가 필요하므로 함께 끌 수 없습니다")
+
+    auto_enabled: List[str] = []
+    auto_disabled: List[str] = []
+    for module_id, value in requested.items():
+        if value is True:
+            for dep in _transitive(specs, module_id, forward=True):
+                if not desired[dep]:
+                    desired[dep] = True
+                    auto_enabled.append(dep)
+        else:
+            for dependent in _transitive(specs, module_id, forward=False):
+                if desired[dependent]:
+                    desired[dependent] = False
+                    auto_disabled.append(dependent)
+
+    overrides = {key: value for key, value in current.items() if key not in specs}  # 알 수 없는 기존 키 보존
+    for module_id, spec in specs.items():
+        if spec.core:
+            continue
+        if desired[module_id] != spec.default_enabled:
+            overrides[module_id] = desired[module_id]
+    return {"overrides": overrides, "auto_enabled": sorted(set(auto_enabled)), "auto_disabled": sorted(set(auto_disabled)),
+            "desired": desired}
+
+
 @dataclass
 class Resolution:
     order: List[str]
@@ -333,6 +416,21 @@ class ModuleRegistry:
 
     def dependents_of(self, module_id: str) -> List[str]:
         return [m for m in self.order if module_id in self.specs[m].depends]
+
+    def pending_restart(self, overrides: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """저장된 설정과 현재 로드 상태의 차이. 재시작해야 적용되는 변경을 알려 준다."""
+        if overrides is None:
+            overrides = read_enabled_overrides()
+        after = set(resolve(self.specs, overrides).enabled)
+        now = set(self.enabled)
+        will_enable = sorted(after - now, key=self.order.index)
+        will_disable = sorted(now - after, key=self.order.index)
+        return {
+            "required": bool(will_enable or will_disable),
+            "will_enable": will_enable,
+            "will_disable": will_disable,
+            "enabled_after": [m for m in self.order if m in after],
+        }
 
     def backup_registry(self) -> Dict[str, Dict[str, Any]]:
         """활성 모듈의 백업 대상을 {key: meta} 로 반환한다 (entry.order, key 순). 비활성/실패 모듈은 제외한다.
