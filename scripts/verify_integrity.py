@@ -359,6 +359,12 @@ def verify_module_manifests(reporter: VerificationReporter) -> bool:
     try:
         import check_module
         errors, warnings = check_module.check_modules(str(BASE_DIR))
+        import build_profile
+        for profile_name in build_profile.load_profiles(str(BASE_DIR))["profiles"]:
+            try:
+                errors += [f"[profile {profile_name}] {p}" for p in build_profile.plan(str(BASE_DIR), profile_name)["problems"]]
+            except build_profile.BuildProfileError as profile_error:
+                errors.append(f"[profile {profile_name}] {profile_error}")
         duration_ms = (time.perf_counter() - t0) * 1000
         details = "\n".join([f"오류: {e}" for e in errors] + [f"경고: {w}" for w in warnings])
         if not errors:

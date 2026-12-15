@@ -11,13 +11,29 @@ from PyInstaller.utils.hooks import collect_all
 
 block_cipher = None
 
+# 빌드 프로파일 (build.bat --profile full|lite 가 UTILTOOLS_BUILD_PROFILE 을 설정한다)
+# 포함할 서비스, 제외할 패키지/데이터는 build_profiles.json 과 modules/*/manifest.json 에서 계산한다.
+_SPEC_DIR = os.path.abspath(SPECPATH)
+sys.path.insert(0, os.path.join(_SPEC_DIR, 'scripts'))
+import build_profile
+PROFILE = build_profile.spec_inputs(_SPEC_DIR)
+EXCLUDED_PACKAGES = set(PROFILE['exclude_packages'])
+
+
+def collect_optional(package):
+    """프로파일에서 제외한 패키지는 수집하지 않는다."""
+    if package in EXCLUDED_PACKAGES:
+        return [], [], []
+    return collect_all(package)
+
+
 # Collect ONNX Runtime & Tokenizers native binaries and data files
-onnx_datas, onnx_binaries, onnx_hidden = collect_all('onnxruntime')
-tok_datas, tok_binaries, tok_hidden = collect_all('tokenizers')
+onnx_datas, onnx_binaries, onnx_hidden = collect_optional('onnxruntime')
+tok_datas, tok_binaries, tok_hidden = collect_optional('tokenizers')
 webview_datas, webview_binaries, webview_hidden = collect_all('webview')
 pythonnet_datas, pythonnet_binaries, pythonnet_hidden = collect_all('pythonnet')
-winocr_datas, winocr_binaries, winocr_hidden = collect_all('winocr')
-winrt_datas, winrt_binaries, winrt_hidden = collect_all('winrt')
+winocr_datas, winocr_binaries, winocr_hidden = collect_optional('winocr')
+winrt_datas, winrt_binaries, winrt_hidden = collect_optional('winrt')
 
 # Static Bundled Assets (read via sys._MEIPASS / core.paths.BUNDLE_DIR)
 added_datas = [
@@ -25,7 +41,7 @@ added_datas = [
     ('utiltools.ico', '.'),
     ('templates', 'templates'),
     ('modules', 'modules'),
-    ('models', 'models'),
+    ('models', 'models'),  # exclude_data 에 models 가 있으면 아래 필터에서 빠진다
 ] + onnx_datas + tok_datas + webview_datas + pythonnet_datas + winocr_datas + winrt_datas
 
 # Hidden dynamic imports required at runtime
@@ -55,37 +71,13 @@ hidden_imports = [
     'core.modules',
     'core.fullscreen_guard',
     'services',
-    'services.db_service',
-    'services.system_service',
-    'services.shortcuts_service',
-    'services.quick_launch_service',
-    'services.generator_service',
-    'services.dialog_service',
-    'services.notes_service',
-    'services.calendar_service',
-    'services.diagram_service',
-    'services.settings_service',
-    'services.backup_service',
-    'services.ai_search_service',
-    'services.csv_service',
-    'services.markdown_service',
-    'services.email_service',
-    'services.mock_data_service',
-    'services.redmine_service',
-    'services.image_service',
-    'services.whisper_service',
-    'services.ocr_service',
-    'services.diff_service',
-    'services.qr_service',
-    'services.imap_service',
-    'services.stock_service',
     'websocket',
     'winocr',
     'winrt.windows.media.ocr',
     'winrt.windows.globalization',
     'winrt.windows.storage.streams',
     'winrt.windows.graphics.imaging',
-] + onnx_hidden + tok_hidden + webview_hidden + pythonnet_hidden + winocr_hidden + winrt_hidden
+] + PROFILE['services'] + onnx_hidden + tok_hidden + webview_hidden + pythonnet_hidden + winocr_hidden + winrt_hidden
 
 
 a = Analysis(
@@ -97,12 +89,15 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['matplotlib', 'scipy', 'torch', 'pandas', 'IPython', 'pytest', 'unittest'],
+    excludes=['matplotlib', 'scipy', 'torch', 'pandas', 'IPython', 'pytest', 'unittest'] + sorted(EXCLUDED_PACKAGES),
     win_no_prefer_redirects=False,
     win_private_assemblies=False,
     cipher=block_cipher,
     noarchive=False,
 )
+
+# 프로파일에서 뺀 모듈의 매니페스트/패널/스크립트와 제외 데이터를 번들에서 제거한다
+a.datas = [d for d in a.datas if not build_profile.is_excluded_path(d[0], PROFILE['exclude_prefixes'])]
 
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 
@@ -133,5 +128,5 @@ coll = COLLECT(
     strip=False,
     upx=True,
     upx_exclude=[],
-    name='UtilTools'
+    name=PROFILE['dist_name']
 )

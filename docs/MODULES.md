@@ -90,6 +90,26 @@ python scripts/check_module.py todo                  # 정합성 검사
 - `python scripts/verify_integrity.py` 의 6단계가 같은 검사를 실행한다.
 - 테스트: `tests/test_modules.py`, `tests/test_module_settings.py`, `tests/test_module_tools.py`.
 
+## 빌드 프로파일
+
+`build_profiles.json` 이 프로파일을 정의하고 `scripts/build_profile.py` 가 매니페스트와 합쳐 PyInstaller 입력을 계산한다. `UtilTools.spec` 은 환경 변수 `UTILTOOLS_BUILD_PROFILE`(기본 `full`)로 프로파일을 고른다.
+
+```
+build.bat                       # full: 모든 모듈, dist\UtilTools
+build.bat --profile lite        # lite: ai_search/whisper/ocr 제외, dist\UtilTools-lite
+python scripts/build_profile.py lite          # 포함/제외 요약
+python scripts/build_profile.py lite --check  # 정합성 검사만
+```
+
+- `exclude_modules`: 뺄 모듈. 이 모듈에 필수 의존하는 모듈(전이적)도 함께 빠진다. 핵심 모듈은 뺄 수 없다.
+- `exclude_data`: 번들에서 뺄 최상위 데이터 폴더(예: `models`).
+- `keep_packages`(파일 최상위): 제외 계산에서 항상 남기는 패키지(예: `numpy`).
+- 제외 패키지는 뺀 모듈의 `packages` 중 남은 모듈이 쓰지 않는 것이다. 매니페스트의 `packages` 를 정확히 적어야 한다.
+- 서비스 hidden import 는 남은 모듈의 `backend.services` 에서 만든다. 뺀 모듈의 매니페스트, 패널, 전용 스크립트는 번들에서 제거된다.
+- 남은 서비스가 제외 패키지를 모듈 최상위에서 임포트하면 빌드 전에 오류로 막는다. 함수 안의 임포트는 허용한다(`imap_service` 의 `ai_search_service` 임포트는 `try/except` 안에 있어 lite 에서는 경고 로그만 남는다).
+- 의존성 설치(`requirements.txt`)는 프로파일과 무관하게 전체를 설치한다. 번들에서만 빠진다.
+- 검증: `tests/test_build_profiles.py`(스텁으로 `UtilTools.spec` 실행), `verify_integrity.py` 6단계(모든 프로파일 검사).
+
 ## 주의
 
 - 서비스는 임포트할 때 부작용(DB 열기, 스레드 시작, 디렉터리 생성)이 없어야 한다. 그런 작업은 멱등한 `init()` 에 둔다.
