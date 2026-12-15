@@ -21,7 +21,10 @@
     ],
     "panel": null,
     "modals": null,
-    "events": []
+    "events": [],
+    "nav": {
+      "label": "시스템 & 네트워크"
+    }
   },
   "widget_tab": "system",
   "packages": [],

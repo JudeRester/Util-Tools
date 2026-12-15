@@ -191,6 +191,10 @@ class TestCollector(unittest.TestCase):
         _write(self.root, "web/js/dyn.js", "const f = eel[name];\n")
         self.assertEqual(rc.collect_contract(self.root)["js_dynamic_access"], ["web/js/dyn.js"])
 
+    def test_literal_bracket_access_is_not_dynamic(self):
+        _write(self.root, "web/js/lit.js", "const f = window.eel['expose'];\nconst g = eel[\"expose\"];\n")
+        self.assertEqual(rc.collect_contract(self.root)["js_dynamic_access"], [])
+
     def test_syntax_error_is_reported(self):
         _write(self.root, "services/broken.py", "def broken(:\n")
         errors = rc.collect_contract(self.root)["errors"]

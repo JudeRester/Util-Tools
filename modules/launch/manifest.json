@@ -25,7 +25,11 @@
     ],
     "panel": null,
     "modals": null,
-    "events": []
+    "events": [],
+    "nav": {
+      "label": "빠른 실행",
+      "tooltip": "프로그램 빠른 실행 및 폴더 바로가기"
+    }
   },
   "widget_tab": "launch",
   "packages": [],

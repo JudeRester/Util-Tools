@@ -21,7 +21,12 @@
     ],
     "panel": null,
     "modals": null,
-    "events": []
+    "events": [],
+    "nav": {
+      "title": "OCR 텍스트 추출",
+      "desc": "Windows 네이티브 문자 인식 & ROI 추출",
+      "trigger_label": "OCR 텍스트 추출"
+    }
   },
   "widget_tab": null,
   "packages": [

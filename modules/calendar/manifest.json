@@ -23,7 +23,12 @@
     "modals": null,
     "events": [
       "on_calendar_reminder_triggered"
-    ]
+    ],
+    "nav": {
+      "title": "달력 & 일정",
+      "desc": "Google Calendar & 월간 일정",
+      "trigger_label": "달력 & 일정"
+    }
   },
   "widget_tab": null,
   "packages": [],

@@ -19,7 +19,10 @@
     ],
     "panel": null,
     "modals": null,
-    "events": []
+    "events": [],
+    "nav": {
+      "label": "JS 실행기"
+    }
   },
   "widget_tab": null,
   "packages": [],

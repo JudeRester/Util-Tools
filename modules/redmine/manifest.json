@@ -21,7 +21,12 @@
     ],
     "panel": null,
     "modals": null,
-    "events": []
+    "events": [],
+    "nav": {
+      "title": "Redmine",
+      "desc": "프로젝트 일감 & 위키",
+      "trigger_label": "Redmine"
+    }
   },
   "widget_tab": null,
   "packages": [],

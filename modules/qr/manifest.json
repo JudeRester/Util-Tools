@@ -21,9 +21,14 @@
       "qrcode.min.js",
       "qr_toolkit.js"
     ],
-    "panel": null,
+    "panel": "modules/qr/panel.html",
     "modals": null,
-    "events": []
+    "events": [],
+    "nav": {
+      "title": "QR 코드 도구",
+      "desc": "QR 스캔(카메라/캡처/파일) & 생성",
+      "trigger_label": "QR 코드 도구"
+    }
   },
   "widget_tab": null,
   "packages": [],

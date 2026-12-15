@@ -21,7 +21,12 @@
     ],
     "panel": null,
     "modals": null,
-    "events": []
+    "events": [],
+    "nav": {
+      "title": "Markdown 뷰어",
+      "desc": "GFM 문서 렌더러 & 에디터",
+      "trigger_label": "Markdown 뷰어"
+    }
   },
   "widget_tab": null,
   "packages": [],

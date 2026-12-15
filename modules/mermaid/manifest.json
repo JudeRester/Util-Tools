@@ -23,7 +23,12 @@
     ],
     "panel": null,
     "modals": null,
-    "events": []
+    "events": [],
+    "nav": {
+      "title": "다이어그램",
+      "desc": "Mermaid 실시간 시각화",
+      "trigger_label": "다이어그램"
+    }
   },
   "widget_tab": null,
   "packages": [],

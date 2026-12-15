@@ -19,9 +19,14 @@
     "scripts": [
       "diff_checker.js"
     ],
-    "panel": null,
+    "panel": "modules/diff/panel.html",
     "modals": null,
-    "events": []
+    "events": [],
+    "nav": {
+      "title": "텍스트 Diff 비교",
+      "desc": "코드/텍스트 차이점 분석 & 하이라이트",
+      "trigger_label": "텍스트 Diff 비교"
+    }
   },
   "widget_tab": null,
   "packages": [],

@@ -23,7 +23,10 @@
     ],
     "panel": null,
     "modals": null,
-    "events": []
+    "events": [],
+    "nav": {
+      "label": "데이터 생성"
+    }
   },
   "widget_tab": null,
   "packages": [],

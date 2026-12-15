@@ -21,7 +21,10 @@
     ],
     "panel": null,
     "modals": null,
-    "events": []
+    "events": [],
+    "nav": {
+      "label": "빠른 메모"
+    }
   },
   "widget_tab": "memo",
   "packages": [],

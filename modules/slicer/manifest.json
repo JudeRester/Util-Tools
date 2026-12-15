@@ -21,7 +21,12 @@
     ],
     "panel": null,
     "modals": null,
-    "events": []
+    "events": [],
+    "nav": {
+      "title": "이미지 슬라이서",
+      "desc": "경계선 분할, 다중 자르기 & ZIP 저장",
+      "trigger_label": "이미지 슬라이서"
+    }
   },
   "widget_tab": null,
   "packages": [],

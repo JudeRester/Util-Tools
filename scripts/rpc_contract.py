@@ -70,7 +70,8 @@ JS_REF_RE = re.compile(r"(?<![\w$/.])(?:window\.)?eel\.([A-Za-z_$][\w$]*)")
 JS_EXPOSE_RE = re.compile(
     r"(?<![\w$/.])(?:window\.)?eel\.expose\(\s*([A-Za-z_$][\w$]*)\s*(?:,\s*(['\"])([\w$]+)\2)?"
 )
-JS_DYNAMIC_RE = re.compile(r"(?<![\w$/.])(?:window\.)?eel\[")
+# eel[name] 처럼 이름이 변수인 접근만 동적 접근이다. eel['expose'] 같은 문자열 리터럴 인덱스는 정적 참조로 본다.
+JS_DYNAMIC_RE = re.compile(r"(?<![\w$/.])(?:window\.)?eel\[(?!['\"])")
 
 
 # ---------------------------------------------------------------------------

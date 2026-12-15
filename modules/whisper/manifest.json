@@ -26,7 +26,12 @@
     "events": [
       "on_whisper_progress",
       "on_diarization_model_download_progress"
-    ]
+    ],
+    "nav": {
+      "title": "음성 전사 & 화자 분리",
+      "desc": "faster-whisper STT & sherpa 화자 분리",
+      "trigger_label": "음성 전사"
+    }
   },
   "widget_tab": null,
   "packages": [

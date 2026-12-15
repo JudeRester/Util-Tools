@@ -163,6 +163,19 @@ env_isolation.bootstrap()
 - **백업 대상**: 각 매니페스트의 `backup` 항목(`key`, `label`, `icon`, `type`(`sqlite`/`json`), `table` 또는 `filename`, `order`)이 `services/backup_service.py`의 백업 대상 레지스트리(`DATA_REGISTRY`)가 된다. 활성 모듈의 항목만 포함하므로 비활성 모듈의 키는 내보내기 목록과 복원 대상에서 빠지고, 백업 파일을 불러올 때 `exists_in_registry: false`로 표시된다. 비활성 모듈의 데이터는 삭제하지 않는다. 복원용 `INSERT` 쿼리는 테이블 스키마와 함께 중앙(`backup_service`/`db_service`)에 남아 있다.
 - **배포**: `modules/`는 `UtilTools.spec`의 `datas`에 포함된다. 서비스 모듈은 문자열로 임포트되어 PyInstaller 정적 분석에 잡히지 않으므로 서비스 목록은 `hidden_imports`에 둔다.
 
+### 1-11. 프론트엔드 모듈 로더 (`web/js/module_loader.js`, `AppModules`)
+- **탭 네비게이션 생성**: 부팅 시 `eel.get_modules()`로 모듈 상태를 받아 주 탭 버튼과 업무/뷰어 드롭다운을 만든다. 비활성 모듈은 표시하지 않고, 항목이 없는 드롭다운 그룹은 렌더링하지 않는다. 표시 문구(`label`, `tooltip`, `title`, `desc`, `trigger_label`)는 매니페스트의 `frontend.nav`에 있다. 생성 결과는 이전 정적 마크업과 구조가 같다(`tests/fixtures/nav_baseline.html`로 검증).
+- **지연 로드**: `frontend.panel`이 있는 모듈은 탭을 처음 열 때 패널 조각(HTML)과 스크립트를 불러온다. 한 번 불러온 뒤에는 다시 요청하지 않는다. `frontend.panel`이 `null`인 모듈은 `index.html`의 정적 패널과 정적 `<script>`를 그대로 쓴다. 현재 `diff`와 `qr`가 지연 로드 대상이다.
+  - 스크립트는 한 번에 하나씩 순서대로 실행한다. `frontend.scripts`의 항목은 `web/js/` 아래 파일 이름이며 `blob:`/`http(s):`/`/`로 시작하면 그대로 쓴다.
+  - 로드에 실패하면 토스트로 알리고, 다음 시도에서 다시 불러온다.
+  - 로드 중 다른 탭으로 이동하면 늦게 끝난 로드가 활성 탭을 바꾸지 않는다.
+- **늦은 `DOMContentLoaded`**: 브라우저는 이미 DOM이 준비된 뒤 등록된 `DOMContentLoaded` 리스너를 호출하지 않는다. 로더는 지연 스크립트가 로드되는 동안 등록된 리스너를 모아 로드 직후 실행한다. 기존 스크립트를 수정하지 않고 지연 로드할 수 있다. (예: `qr_toolkit.js`의 전역 붙여넣기 리스너)
+- **푸시 이벤트 버퍼링**: 매니페스트의 `frontend.events`에 있는 이벤트는 코어가 먼저 수신한다. 모듈의 핸들러가 아직 없으면 이벤트를 버퍼에 쌓고(최대 200건, 넘으면 오래된 것부터 버림) 모듈을 불러온다. 모듈이 `eel.expose`로 핸들러를 등록하면 쌓인 이벤트를 순서대로 재생한다. 이벤트로 모듈을 불러와도 활성 탭은 바뀌지 않는다. 정적 스크립트가 이미 핸들러를 등록한 모듈은 가로채지 않는다.
+  - Eel은 `eel.init()` 때 JS 소스에서 `eel.expose(` 호출 패턴을 정적으로 스캔해 Python 쪽 함수 이름을 만든다. 로더는 `eel['expose']` 표기로만 참조해서 스캔 대상에 잘못된 이름을 만들지 않는다.
+- **모달 루트**: 지연 로드 모듈의 모달(`frontend.modals`)은 `.tab-pane` 안이 아니라 `#module-modals`에 마운트한다. 탭을 전환해도 모달이 가려지지 않는다.
+- **비활성 탭**: `switchTab()`은 비활성/미등록 탭을 무시하고, 저장된 활성 탭이 비활성 모듈이면 첫 활성 탭으로 대체한다. 비활성 모듈의 정적 패널은 DOM에서 제거한다.
+- **검증**: `scripts/frontend_harness.py`가 격리된 Eel 서버와 헤드리스 Chrome(임시 프로파일)을 CDP로 제어한다. `python -m unittest tests.test_frontend_smoke tests.test_frontend_modules`는 Chrome/Edge가 없으면 건너뛴다.
+
 ---
 
 ## 2. ⚡ 메모리 최적화 및 유휴 자원 자동 회수 엔진

@@ -404,13 +404,37 @@ class TestRepositoryManifests(unittest.TestCase):
         core = {m for m, s in self.specs.items() if s.core}
         self.assertEqual(core, {"database", "settings", "dialogs", "system", "backup"})
 
-    def test_tab_ids_match_index_html_panes(self):
+    def test_tab_panels_exist_in_index_html_or_in_the_declared_fragment(self):
         with open(_os.path.join(ROOT_DIR, "web", "index.html"), encoding="utf-8") as f:
             html = f.read()
         for spec_ in self.specs.values():
             tab = spec_.frontend.get("tab")
-            if tab:
+            if not tab:
+                continue
+            panel = spec_.frontend.get("panel")
+            if panel:
+                self.assertNotIn(f'id="tab-{tab}"', html, f"{spec_.id}: 지연 로드 모듈의 패널이 index.html 에도 남아 있다")
+                path = _os.path.join(ROOT_DIR, "web", *panel.split("/"))
+                self.assertTrue(_os.path.isfile(path), f"{spec_.id}: 패널 조각 {panel} 이 없다")
+                with open(path, encoding="utf-8") as f:
+                    self.assertIn(f'id="tab-{tab}"', f.read(), f"{spec_.id}: 조각에 tab-{tab} 패널이 없다")
+            else:
                 self.assertIn(f'id="tab-{tab}"', html, f"{spec_.id}: tab-{tab} 패널이 index.html 에 없다")
+
+    def test_scripts_of_lazy_modules_are_not_statically_loaded(self):
+        with open(_os.path.join(ROOT_DIR, "web", "index.html"), encoding="utf-8") as f:
+            html = f.read()
+        for spec_ in self.specs.values():
+            if spec_.frontend.get("panel"):
+                for script in spec_.frontend.get("scripts", []):
+                    self.assertNotIn(f'src="js/{script}"', html, f"{spec_.id}: {script} 가 정적으로도 로드된다")
+
+    def test_nav_labels_are_declared_for_every_tab_module(self):
+        for spec_ in self.specs.values():
+            if spec_.frontend.get("tab"):
+                nav = spec_.frontend.get("nav") or {}
+                key = "label" if spec_.group == "main" else "title"
+                self.assertTrue(nav.get(key), f"{spec_.id}: frontend.nav.{key} 가 필요하다")
 
 
 class TestRealLoadInSubprocess(unittest.TestCase):

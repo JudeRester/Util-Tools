@@ -149,10 +149,18 @@ class Page:
         raise TimeoutError(f"조건 시간 초과: {expression} (마지막 값: {last!r})")
 
     def open(self, path="index.html", ready="window.__appReady === true || document.querySelector('.tab-pane.active') !== null", timeout=30):
+        # 이전 로드의 콘솔/네트워크 이벤트가 이번 검증에 섞이지 않게 비운다
+        self.cdp.events.clear()
+        self._mark = 0
         self.cdp.send("Page.navigate", {"url": f"{self.base_url}/{path}"})
         self.wait_for("document.readyState === 'complete'", timeout=timeout)
         self.wait_for(ready, timeout=timeout)
         self.settle()
+
+    def reset_to_system_tab(self):
+        """저장된 활성 탭(app_settings.json)을 system 으로 되돌린다. 다음 open() 이 항상 같은 상태로 시작하게 한다."""
+        self.evaluate("saveAppSettingKey('active_tab_id', 'system')")
+        self.settle(0.5)
 
     def settle(self, seconds=0.6):
         self.cdp.pump(seconds)

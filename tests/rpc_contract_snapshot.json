@@ -171,6 +171,9 @@
       "get_imap_config": [
         "web/js/email_viewer.js"
       ],
+      "get_modules": [
+        "web/js/module_loader.js"
+      ],
       "get_note_categories": [
         "web/js/notes.js"
       ],
@@ -625,6 +628,9 @@
       ],
       "get_imap_config": [
         "services/imap_service.py"
+      ],
+      "get_modules": [
+        "services/system_service.py"
       ],
       "get_note_categories": [
         "services/notes_service.py"

@@ -26,7 +26,7 @@ DROPDOWN_TABS = {"redmine", "calendar", "emails", "csv", "markdown", "mermaid", 
 NAV_JS = r"""
 (() => {
   const clone = document.getElementById('main-tab-nav').cloneNode(true);
-  return clone.outerHTML.replace(/\s+/g, ' ').replace(/> </g, '><').trim();
+  return clone.outerHTML.replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ').replace(/> </g, '><').trim();
 })()
 """
 

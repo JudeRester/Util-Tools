@@ -21,7 +21,12 @@
     ],
     "panel": null,
     "modals": null,
-    "events": []
+    "events": [],
+    "nav": {
+      "title": "CSV 뷰어",
+      "desc": "테이블 데이터 열람 & 변환",
+      "trigger_label": "CSV 뷰어"
+    }
   },
   "widget_tab": null,
   "packages": [],

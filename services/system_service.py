@@ -276,6 +276,17 @@ def get_system_metrics():
 
 
 @rpc.expose
+def get_modules():
+    """프론트엔드 모듈 로더가 쓰는 기능 모듈 목록 (매니페스트와 설정을 반영한 상태 포함)"""
+    try:
+        import core.modules as module_loader
+        registry = module_loader.load_modules()
+        return {"status": "success", "data": registry.describe(), "warnings": list(registry.warnings)}
+    except Exception as e:
+        return {"status": "error", "message": str(e), "data": []}
+
+
+@rpc.expose
 def open_main_window():
     """트레이 관리자를 통해 메인 애플리케이션 창 열기/활성화"""
     try:
