@@ -90,6 +90,45 @@ stateDiagram-v2
   - `python -m unittest tests.test_rpc_contract tests.test_rpc_seam`: 수집기와 이음새 단위 테스트.
   - `python scripts/test_rpc_seam_functional.py`: 브라우저 없이 Eel 서버를 띄워 HTTP 라우트, WebSocket RPC, 백그라운드 스레드 푸시, 클라이언트 종료 후 `emit`의 비블로킹 동작을 검증한다.
 
+### 1-7. 서비스 수명 주기 (`core/lifecycle.py`, `core/lazy.py`)
+- **규칙**: `services/*.py`는 임포트만으로 스레드를 띄우거나 DB/디렉토리를 만들지 않는다. 그런 작업은 모듈의 `init()`에서 수행하고 종료 시 `shutdown()`으로 정리한다. `init()`은 멱등이어야 하고 `shutdown()`은 블로킹하지 않는다.
+
+| 모듈 | `init()` | `shutdown()` |
+|---|---|---|
+| `db_service` | `init_db()`: 스키마 생성, 1회성 JSON 마이그레이션, 중단된 전사 작업을 `FAILED/INTERRUPTED`로 변경 | 없음 |
+| `whisper_service` | 데이터/모델/오디오 디렉토리 생성, 전사 워커 스레드(`WhisperWorker`) 기동 | 워커 종료 신호 |
+| `ocr_service` | OCR 데이터/썸네일 디렉토리 생성 | 없음 |
+| `calendar_service` | 캘린더 알림 감시 데몬 기동 | 데몬 정지 |
+| `imap_service` | IMAP 폴링 데몬 기동 | 데몬 정지 (30초 대기 중이어도 즉시 종료) |
+| `stock_service` | 없음 (`init_stock_service(edge_manager)`는 `main()`이 별도로 호출) | 시세 스트리밍 종료 |
+
+- **호출 시점**: `main.main()`이 단일 인스턴스 검사를 통과한 뒤 `core.lifecycle.init_services()`를 호출한다. `app_cleanup()`은 가장 먼저 `shutdown_services()`(init의 역순)를 호출하고 그다음 WAL 체크포인트를 수행한다. 순서는 `LIFECYCLE_MODULES`에 있다.
+- **배경**: 이전에는 임포트 시점에 `init_db()`와 데몬 기동이 실행되어, 두 번째 실행이 단일 인스턴스 검사 전에 `init_db()`를 실행했다. `init_db()`에는 `PENDING/TRANSCRIBING/DIARIZING/ALIGNING` 상태의 전사 작업을 `FAILED`로 바꾸는 쿼리가 있으므로, 이미 실행 중인 앱의 진행 중 작업이 중단 처리될 수 있었다.
+- **DB 지연 초기화**: `get_db_connection()`은 `init_db()`가 아직 실행되지 않았다면 첫 사용 시점에 실행한다. `init()` 호출 순서에 의존하지 않고, 스크립트와 테스트가 `init()` 없이 서비스 함수를 호출해도 테이블이 준비된다.
+- **지연 임포트 (`core/lazy.py`)**: 무거운 패키지(`whisper_service`의 `av`, `ctranslate2`, `faster_whisper`, `sherpa_onnx`, `ocr_service`의 `winocr`, `winrt`)는 `LazyImport` 프록시로 두고 처음 사용할 때 불러온다. 모듈 전역 이름은 그대로라서 사용처 코드와 `mock.patch("services.whisper_service.WhisperModel")` 경로는 변하지 않는다.
+  - 원래 임포트 순서를 유지한 채 한 번에 불러온다(네이티브 DLL 로딩 순서에 민감한 패키지).
+  - 로더 함수 본문에 실제 `import` 문을 둔다. 문자열 기반 `importlib.import_module`은 PyInstaller 정적 분석에 잡히지 않아 배포 빌드에서 패키지가 빠진다.
+  - 밑줄(`_`)로 시작하는 이름은 대상으로 전달하지 않는다. `mock.patch`/`inspect`의 탐색 접근이 무거운 임포트를 일으키는 것을 막는다.
+  - 키워드 인자가 없으면 `target(*args)`로만 호출한다. 빈 `**kwargs`를 전달하면 WinRT 프로젝션의 `Language("en-US")`가 `keyword arguments not supported`로 실패한다.
+  - `scripts/verify_integrity.py` 2단계가 `core.lazy.resolve_all()`로 의존 패키지를 실제로 불러와 설치 상태를 점검하고, 임포트만으로 스레드나 DB 파일이 생기면 실패한다.
+
+### 1-8. 테스트와 검증 스크립트의 데이터 격리 (`scripts/env_isolation.py`)
+- **목적**: 테스트가 사용자의 실제 `data/app.db`, `app_settings.json`, `emails/` 등에 읽거나 쓰지 않게 한다. 앱이 실행 중일 때 같은 DB를 대상으로 서비스를 임포트하면 앞서 설명한 `init_db()`의 작업 상태 변경과 데몬 동작이 실제 데이터에 영향을 줄 수 있다.
+- **사용법**: `core` 또는 `services`를 임포트하기 전에 호출한다. `tests/*.py`, `scripts/test_*.py`, `scripts/benchmark_*.py`, `scripts/verify_integrity.py`가 이미 포함한다.
+
+```python
+import env_isolation   # scripts/ 안에서는 그대로, tests/ 에서는 sys.path 에 scripts/ 를 추가한 뒤
+env_isolation.bootstrap()
+```
+
+- **동작**:
+  - 임시 디렉토리를 만들어 `UTILTOOLS_APP_DIR`로 지정한다. `core.paths.APP_DIR`이 이 경로가 되어 `DATA_DIR`, `DB_PATH`, `EMAILS_DIR`, `app_settings.json`, `calendar_config.json`이 모두 이 아래로 이동한다. `web/`, `templates/`, `models/`는 읽기 전용이라 그대로 사용한다.
+  - `UTILTOOLS_TEST_MODE=1`을 지정한다. `core.paths`는 이 모드에서 재지정이 없거나 임시 디렉토리 밖이면 예외를 던진다.
+  - `sqlite3.connect`를 감싸 프로젝트의 실제 `data/` 아래 DB를 여는 시도를 차단한다.
+  - `core.paths`가 이미 실제 경로로 임포트된 상태라면 `bootstrap()`이 예외를 던진다.
+  - 프로세스 종료 시 임시 디렉토리를 삭제한다. 자식 프로세스는 환경 변수를 상속해 같은 디렉토리를 재사용하며 삭제하지 않는다.
+- **제약**: 임시 `APP_DIR`에는 Whisper 모델 같은 대용량 파일이 없다. 모델이 필요한 테스트는 `WhisperModel` 등을 모킹해야 한다.
+
 ---
 
 ## 2. ⚡ 메모리 최적화 및 유휴 자원 자동 회수 엔진
