@@ -26,6 +26,44 @@ function escapeJsString(str) {
 
 
 // ==========================================
+// 모달 Esc 닫기
+// ==========================================
+// 확인/입력 대화상자(#app-dialog-modal)는 자체 키 핸들러가 Esc 를 처리한다(처리하면 preventDefault 하고 .show 를 지운다).
+// 진행 모달은 사용자가 닫을 수 없는 작업 표시이므로 제외한다.
+const ESC_EXCLUDED_MODAL_IDS = new Set(['app-dialog-modal', 'eml-progress-modal']);
+
+function getOpenModalOverlays() {
+    return Array.from(document.querySelectorAll('.modal-overlay')).filter(el => {
+        if (ESC_EXCLUDED_MODAL_IDS.has(el.id)) return false;
+        const style = window.getComputedStyle(el);
+        return style.display !== 'none' && style.visibility !== 'hidden';
+    });
+}
+
+function closeTopmostModalOnEscape(e) {
+    if (e && e.defaultPrevented) return false;
+    const dialog = document.getElementById('app-dialog-modal');
+    if (dialog && dialog.classList.contains('show')) return false;
+    const progress = document.getElementById('eml-progress-modal');
+    if (progress && window.getComputedStyle(progress).display !== 'none') return false;
+
+    const open = getOpenModalOverlays();
+    if (!open.length) return false;
+    // z-index 가 가장 높은 것, 같으면 DOM 에서 나중에 오는 것이 최상단이다.
+    let top = open[0];
+    let topZ = parseInt(window.getComputedStyle(top).zIndex, 10) || 0;
+    open.forEach(el => {
+        const z = parseInt(window.getComputedStyle(el).zIndex, 10) || 0;
+        if (z >= topZ) { top = el; topZ = z; }
+    });
+    const closeBtn = top.querySelector('.modal-close-btn') || top.querySelector('[data-modal-close]');
+    if (!closeBtn) return false;
+    if (e) e.preventDefault();
+    closeBtn.click();
+    return true;
+}
+
+// ==========================================
 // 2. 반응형 모바일 햄버거 & 탭 드롭다운 제어
 // ==========================================
 function toggleMobileNav(e) {
@@ -454,6 +492,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (typeof resetWhisperDragState === 'function') {
                 resetWhisperDragState();
             }
+            closeTopmostModalOnEscape(e);
         }
     });
 
