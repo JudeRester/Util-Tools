@@ -67,6 +67,29 @@ stateDiagram-v2
 - **백로그 관리**:
   - 상세한 4단계 무회귀 전환 로드맵 및 DoD는 [GitHub Issue #1](https://github.com/JudeRester/Util-Tools/issues/1)에 공식 백로그로 등록 및 관리 중.
 
+### 1-6. 프론트엔드 통신 이음새 (`core/rpc.py`, `core/rpc_eel.py`)
+- **목적**: 서비스 모듈이 `eel`을 직접 임포트하지 않고 `core.rpc` API만 사용하도록 하여, 전송 계층(현재 Eel, 이후 WebView2)을 어댑터 교체로 바꿀 수 있게 한다. `import eel`은 [`core/rpc_eel.py`](../core/rpc_eel.py)에만 둔다.
+- **API**:
+
+| API | 역할 | 기존 코드 |
+|---|---|---|
+| `@rpc.expose` / `@rpc.expose("alias")` | JS에서 호출하는 Python 함수 공개 | `@eel.expose` |
+| `rpc.emit(name, *args)` | Python -> JS 푸시. 반환값 `True`는 연결된 클라이언트에 전송을 요청했다는 의미 | `eel.on_x(...)()` |
+| `rpc.sleep(seconds)` | 이벤트 루프에 양보하는 sleep | `eel.sleep` |
+| `@rpc.http_route(path, method=...)` | 바이너리 스트리밍/업로드용 HTTP 라우트 | `@eel.btl.route` |
+| `rpc.http_error`, `rpc.static_file` | 라우트 응답 헬퍼 | `eel.btl.HTTPError`, `eel.btl.static_file` |
+| `rpc.init`, `rpc.start`, `rpc.show` | 서버 기동과 창 표시 (브라우저 대체 순서 chrome -> edge -> default는 Eel 어댑터가 처리) | `eel.init`, `eel.start`, `eel.show` |
+
+- **`rpc.emit`의 동작**:
+  - 호출 스레드를 JS 응답 대기로 붙잡지 않는다. Eel에서 `eel.on_x(...)()`처럼 반환 함수를 호출하면 연결된 창이 없을 때 최대 10초(`_js_result_timeout`) 동안 블로킹된다. 창을 닫고 트레이에 상주하는 동안 IMAP 폴링이나 로그 전송이 이 경로를 지나므로 어댑터는 반환 함수를 호출하지 않는다.
+  - 연결된 클라이언트가 있을 때만 응답 소비용 콜백을 등록하고, 없을 때는 아무 상태도 남기지 않는다. (JS 응답이 Eel 내부 딕셔너리에 누적되지 않도록 하기 위함)
+  - 핸들러가 없거나 전송에 실패하면 예외 없이 `False`를 반환한다.
+  - JS가 푸시를 처리했는지는 확인하지 않는다. 처리 결과가 필요한 경우에는 JS에서 Python 함수를 호출하는 방향으로 설계한다.
+- **RPC 계약 검증**:
+  - `python scripts/rpc_contract.py --check`: Python 공개 함수, 푸시, JS 참조, JS 수신 핸들러를 정적으로 수집해 `tests/rpc_contract_snapshot.json`과 비교한다. RPC 표면을 의도적으로 바꾼 경우 `--update-snapshot`으로 기준선을 갱신한다.
+  - `python -m unittest tests.test_rpc_contract tests.test_rpc_seam`: 수집기와 이음새 단위 테스트.
+  - `python scripts/test_rpc_seam_functional.py`: 브라우저 없이 Eel 서버를 띄워 HTTP 라우트, WebSocket RPC, 백그라운드 스레드 푸시, 클라이언트 종료 후 `emit`의 비블로킹 동작을 검증한다.
+
 ---
 
 ## 2. ⚡ 메모리 최적화 및 유휴 자원 자동 회수 엔진
