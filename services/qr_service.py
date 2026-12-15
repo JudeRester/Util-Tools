@@ -11,7 +11,8 @@ import re
 import base64
 import webbrowser
 from typing import Dict, Any, List, Optional
-import eel
+from core import rpc
+from core import dialogs
 from services.db_service import get_db_connection
 from core.logger import log_event
 
@@ -84,7 +85,7 @@ def _detect_format_type(content: str) -> Dict[str, Any]:
     return {"format_type": "text", "parsed_data": {"text": trimmed}}
 
 
-@eel.expose
+@rpc.expose
 def open_external_url(url: str) -> Dict[str, Any]:
     """기본 웹 브라우저에서 외부 링크 열기"""
     try:
@@ -104,7 +105,7 @@ def open_external_url(url: str) -> Dict[str, Any]:
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def parse_qr_data(content: str) -> Dict[str, Any]:
     """QR 코드 내용의 포맷 유형 및 상세 정보 분석"""
     try:
@@ -114,7 +115,7 @@ def parse_qr_data(content: str) -> Dict[str, Any]:
         return {"status": "error", "message": str(e), "format_type": "text", "parsed_data": {}}
 
 
-@eel.expose
+@rpc.expose
 def save_qr_history(action_type: str, content: str, title: str = "", format_type: str = "") -> Dict[str, Any]:
     """QR 스캔 또는 생성 이력을 SQLite DB에 저장"""
     try:
@@ -155,7 +156,7 @@ def save_qr_history(action_type: str, content: str, title: str = "", format_type
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def get_qr_history(limit: int = 50, search: str = "") -> Dict[str, Any]:
     """QR 이력 목록 조회"""
     try:
@@ -198,7 +199,7 @@ def get_qr_history(limit: int = 50, search: str = "") -> Dict[str, Any]:
         return {"status": "error", "message": str(e), "items": []}
 
 
-@eel.expose
+@rpc.expose
 def delete_qr_history(item_id: int) -> Dict[str, Any]:
     """QR 이력 항목 단건 삭제"""
     try:
@@ -215,7 +216,7 @@ def delete_qr_history(item_id: int) -> Dict[str, Any]:
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def clear_qr_history(action_type: Optional[str] = None) -> Dict[str, Any]:
     """QR 이력 전체(또는 특정 유형별) 비우기"""
     try:
@@ -235,28 +236,22 @@ def clear_qr_history(action_type: Optional[str] = None) -> Dict[str, Any]:
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def save_qr_image_dialog(base64_data: str, default_filename: str = "qrcode.png") -> Dict[str, Any]:
     """생성된 QR 코드 이미지를 파일 다이얼로그를 통해 저장"""
     try:
-        import tkinter as tk
-        from tkinter import filedialog
 
         if "," in base64_data:
             base64_data = base64_data.split(",", 1)[1]
 
         image_bytes = base64.b64decode(base64_data)
 
-        root = tk.Tk()
-        root.withdraw()
-        root.attributes('-topmost', True)
-        file_path = filedialog.asksaveasfilename(
+        file_path = dialogs.save_file(
             title="QR 코드 이미지 저장",
             initialfile=default_filename,
             defaultextension=".png",
             filetypes=[("PNG Image", "*.png"), ("모든 파일", "*.*")]
         )
-        root.destroy()
 
         if not file_path:
             return {"status": "cancelled", "path": ""}

@@ -1,0 +1,506 @@
+"""
+tests/test_frontend_modules.py
+프론트엔드 모듈 로더(web/js/module_loader.js)를 헤드리스 Chrome 으로 검증한다. Chrome/Edge 가 없으면 건너뛴다.
+
+- 지연 로드(패널 조각과 스크립트는 처음 열 때 한 번만), 늦은 DOMContentLoaded 리스너 실행
+- 로드 중 다른 탭으로 이동하는 경합
+- 푸시 이벤트의 버퍼링과 재생
+- 모듈 비활성화 시 네비게이션/패널 제거와 초기 탭 대체
+"""
+import os as _os
+import sys as _sys
+_sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), "scripts"))
+import env_isolation  # core/services 임포트보다 먼저 호출: 실제 data/app.db 보호
+env_isolation.bootstrap()
+
+import json
+import unittest
+
+from frontend_harness import FrontendHarness, find_browser
+
+ACTIVE_PANE = "document.querySelector('.tab-pane.active')?.id"
+
+
+def count_requests(page, fragment):
+    return sum(1 for url in page.network_requests() if fragment in url)
+
+
+@unittest.skipUnless(find_browser(), "Chrome/Edge 가 설치되어 있지 않다")
+class TestLazyLoading(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._harness = FrontendHarness()
+        cls.page = cls._harness.__enter__()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._harness.__exit__(None, None, None)
+
+    def setUp(self):
+        self.page.open()
+        self.page.reset_to_system_tab()
+        self.page.open()
+
+    def test_get_modules_describes_every_module(self):
+        info = self.page.evaluate("eel.get_modules()().then(r => ({status: r.status, count: r.data.length, "
+                                  "diff: r.data.find(m => m.id === 'diff')}))")
+        self.assertEqual(info["status"], "success")
+        self.assertEqual(info["count"], 22)
+        self.assertEqual(info["diff"]["state"], "enabled")
+        self.assertEqual(info["diff"]["frontend"]["panel"], "modules/diff/panel.html")
+
+    def test_pilot_modules_are_not_loaded_until_opened(self):
+        self.assertFalse(self.page.evaluate("!!document.getElementById('tab-diff') || !!document.getElementById('tab-qr')"))
+        for fragment in ("diff_checker.js", "qr_toolkit.js", "jsqr.min.js", "qrcode.min.js", "modules/diff/panel.html", "modules/qr/panel.html"):
+            self.assertEqual(count_requests(self.page, fragment), 0, fragment)
+        self.assertEqual(self.page.evaluate("typeof initDiffChecker"), "undefined")
+
+    def test_opening_a_lazy_tab_loads_panel_and_scripts_once(self):
+        self.page.mark()
+        self.page.evaluate("switchTab('diff')")
+        self.page.wait_for(f"{ACTIVE_PANE} === 'tab-diff'")
+        self.page.wait_for("typeof initDiffChecker === 'function'")
+        self.assertEqual(count_requests(self.page, "modules/diff/panel.html"), 1)
+        self.assertEqual(count_requests(self.page, "js/diff_checker.js"), 1)
+        self.assertTrue(self.page.evaluate("!!document.getElementById('diff-orig-text')"))
+
+        self.page.evaluate("switchTab('system')")
+        self.page.evaluate("switchTab('diff')")
+        self.page.settle(0.8)
+        self.assertEqual(self.page.evaluate(ACTIVE_PANE), "tab-diff")
+        self.assertEqual(count_requests(self.page, "modules/diff/panel.html"), 1, "다시 열어도 조각을 다시 받지 않는다")
+        self.assertEqual(count_requests(self.page, "js/diff_checker.js"), 1)
+        self.assertEqual(self.page.console_errors(since_mark=True), [])
+
+    def test_lazy_tab_with_several_scripts_loads_them_in_order(self):
+        self.page.evaluate("switchTab('qr')")
+        self.page.wait_for(f"{ACTIVE_PANE} === 'tab-qr'")
+        self.page.wait_for("typeof initQrToolkit === 'function' && typeof jsQR === 'function' && typeof QRCode !== 'undefined'")
+        for name in ("jsqr.min.js", "qrcode.min.js", "qr_toolkit.js"):
+            self.assertEqual(count_requests(self.page, "js/" + name), 1, name)
+        self.assertEqual(self.page.console_errors(), [])
+
+    def test_dropdown_click_on_lazy_item_activates_tab_and_label(self):
+        self.page.evaluate("document.querySelector('.tab-dropdown-item[data-tab=\"diff\"]').click()")
+        self.page.wait_for(f"{ACTIVE_PANE} === 'tab-diff'")
+        label = self.page.evaluate("document.getElementById('viewer-diagram-label').textContent")
+        self.assertEqual(label, "텍스트 Diff 비교")
+        self.assertTrue(self.page.evaluate("document.getElementById('viewer-diagram-tab-btn').classList.contains('active')"))
+        self.assertTrue(self.page.evaluate("document.querySelector('.tab-dropdown-item[data-tab=\"diff\"]').classList.contains('active')"))
+
+    def test_switching_away_while_a_tab_is_loading_does_not_steal_focus(self):
+        self.page.evaluate("switchTab('qr'); switchTab('system');")
+        self.page.settle(2.0)
+        self.assertEqual(self.page.evaluate(ACTIVE_PANE), "tab-system")
+        self.assertEqual(self.page.console_errors(), [])
+
+    def test_failed_load_shows_error_and_can_be_retried(self):
+        result = self.page.evaluate("""
+(async () => {
+  AppModules._setModules(AppModules.modules().concat([{
+    id: 'broken', label: 'Broken', icon: '', group: null, enabled: true,
+    frontend: {tab: 'broken', scripts: [], panel: 'modules/does-not-exist/panel.html', events: []}}]));
+  let firstError = null;
+  try { await AppModules.ensureLoaded('broken'); } catch (e) { firstError = String(e.message); }
+  const retryable = !AppModules._state.loading.has('broken');
+  return {firstError, retryable};
+})()
+""")
+        self.assertIn("패널 조각을 불러오지 못했습니다", result["firstError"])
+        self.assertTrue(result["retryable"], "실패한 로드는 다음 시도에서 다시 수행되어야 한다")
+
+
+@unittest.skipUnless(find_browser(), "Chrome/Edge 가 없다")
+class TestLateDomContentLoaded(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._harness = FrontendHarness()
+        cls.page = cls._harness.__enter__()
+        cls.page.open()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._harness.__exit__(None, None, None)
+
+    def test_listener_registered_by_a_lazy_script_runs_after_load(self):
+        result = self.page.evaluate("""
+(async () => {
+  const code = "window.__late = (window.__late || 0); document.addEventListener('DOMContentLoaded', () => { window.__late += 1; });";
+  const url = URL.createObjectURL(new Blob([code], {type: 'text/javascript'}));
+  await AppModules.loadScript(url);
+  return {late: window.__late, collectorCleared: AppModules._state.lateListeners === null};
+})()
+""")
+        self.assertEqual(result["late"], 1, "지연 로드된 스크립트의 DOMContentLoaded 리스너는 로드 직후 한 번 실행된다")
+        self.assertTrue(result["collectorCleared"])
+
+    def test_two_scripts_each_get_their_own_listeners_run_once(self):
+        result = self.page.evaluate("""
+(async () => {
+  window.__order = [];
+  const mk = (id) => URL.createObjectURL(new Blob([`document.addEventListener('DOMContentLoaded', () => window.__order.push('${id}'));`], {type: 'text/javascript'}));
+  await Promise.all([AppModules.loadScript(mk('a')), AppModules.loadScript(mk('b'))]);
+  return window.__order;
+})()
+""")
+        self.assertEqual(result, ["a", "b"])
+
+    def test_same_script_is_loaded_only_once(self):
+        result = self.page.evaluate("""
+(async () => {
+  window.__count = 0;
+  const url = URL.createObjectURL(new Blob(["window.__count += 1;"], {type: 'text/javascript'}));
+  await Promise.all([AppModules.loadScript(url), AppModules.loadScript(url)]);
+  await AppModules.loadScript(url);
+  return window.__count;
+})()
+""")
+        self.assertEqual(result, 1)
+
+    def test_listener_error_does_not_break_other_listeners(self):
+        result = self.page.evaluate("""
+(async () => {
+  window.__after = 0;
+  const code = "document.addEventListener('DOMContentLoaded', () => { throw new Error('boom'); }); document.addEventListener('DOMContentLoaded', () => { window.__after += 1; });";
+  await AppModules.loadScript(URL.createObjectURL(new Blob([code], {type: 'text/javascript'})));
+  return window.__after;
+})()
+""")
+        self.assertEqual(result, 1)
+
+
+@unittest.skipUnless(find_browser(), "Chrome/Edge 가 없다")
+class TestEventBuffering(unittest.TestCase):
+    """모듈이 로드되기 전에 도착한 백엔드 푸시 이벤트를 놓치지 않는다."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls._harness = FrontendHarness()
+        cls.page = cls._harness.__enter__()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._harness.__exit__(None, None, None)
+
+    def setUp(self):
+        self.page.open()
+        self.page.reset_to_system_tab()
+        self.page.open()
+
+    SETUP_JS = """
+(() => {
+  window.__got = [];
+  const script = "function onFake(p) { window.__got.push(p); } window.eel['expose'](onFake, 'on_fake_event'); window.__fakeLoads = (window.__fakeLoads || 0) + 1;";
+  const panel = "<section id=\\"tab-fake\\" class=\\"tab-pane\\"><div id=\\"fake-root\\"></div></section>";
+  const mod = {id: 'fake', label: 'Fake', icon: '', group: null, enabled: true,
+    frontend: {tab: 'fake', events: ['on_fake_event'],
+      panel: URL.createObjectURL(new Blob([panel], {type: 'text/html'})),
+      scripts: [URL.createObjectURL(new Blob([script], {type: 'text/javascript'}))]}};
+  AppModules._setModules(AppModules.modules().concat([mod]));
+  AppModules._registerManagedEvents([mod]);
+  return true;
+})()
+"""
+
+    def test_events_before_module_load_are_buffered_loaded_and_replayed_in_order(self):
+        self.page.evaluate(self.SETUP_JS)
+        self.page.evaluate("[1, 2, 3].forEach(n => eel._exposed_functions['on_fake_event']({n}))")
+        self.page.wait_for("window.__got.length === 3")
+        self.assertEqual(self.page.evaluate("window.__got.map(p => p.n)"), [1, 2, 3])
+        self.assertEqual(self.page.evaluate("window.__fakeLoads"), 1, "모듈은 한 번만 로드된다")
+        self.assertTrue(self.page.evaluate("!!document.getElementById('fake-root')"), "이벤트로 로드해도 패널이 마운트된다")
+        self.assertEqual(self.page.evaluate(ACTIVE_PANE), "tab-system", "이벤트로 로드해도 활성 탭은 바뀌지 않는다")
+
+        self.page.evaluate("eel._exposed_functions['on_fake_event']({n: 4})")
+        self.assertEqual(self.page.evaluate("window.__got.map(p => p.n)"), [1, 2, 3, 4])
+        self.assertEqual(self.page.evaluate("window.__fakeLoads"), 1)
+
+    def test_buffer_keeps_only_the_most_recent_events(self):
+        self.page.evaluate(self.SETUP_JS)
+        self.page.evaluate("for (let n = 1; n <= 250; n++) eel._exposed_functions['on_fake_event']({n})")
+        self.page.wait_for("window.__got.length === 200")
+        got = self.page.evaluate("window.__got.map(p => p.n)")
+        self.assertEqual((got[0], got[-1]), (51, 250))
+
+    def test_module_with_a_static_handler_is_not_intercepted(self):
+        result = self.page.evaluate("""
+(() => {
+  window.__static = [];
+  eel['expose'](function onStatic(p) { window.__static.push(p); }, 'on_static_event');
+  AppModules._registerManagedEvents([{id: 'staticmod', enabled: true, frontend: {events: ['on_static_event']}}]);
+  eel._exposed_functions['on_static_event']({n: 1});
+  return {got: window.__static.length, managed: AppModules._events.has('on_static_event')};
+})()
+""")
+        self.assertEqual(result, {"got": 1, "managed": False})
+
+    def test_unmanaged_expose_calls_still_work(self):
+        result = self.page.evaluate("""
+(() => {
+  window.__plain = 0;
+  eel['expose'](function plainHandler() { window.__plain += 1; }, 'on_plain_event');
+  eel._exposed_functions['on_plain_event']();
+  return window.__plain;
+})()
+""")
+        self.assertEqual(result, 1)
+
+
+@unittest.skipUnless(find_browser(), "Chrome/Edge 가 없다")
+class TestDisabledModules(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._harness = FrontendHarness(
+            modules={"diff": False, "qr": False, "csv": False},
+            app_settings={"active_tab_id": "diff"})
+        cls.page = cls._harness.__enter__()
+        cls.page.open()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._harness.__exit__(None, None, None)
+
+    def test_disabled_tabs_are_absent_from_navigation_and_dom(self):
+        for tab in ("diff", "qr", "csv"):
+            self.assertFalse(self.page.evaluate(f"!!document.querySelector('[data-tab=\"{tab}\"]')"), tab)
+            self.assertFalse(self.page.evaluate(f"!!document.getElementById('tab-{tab}')"), tab)
+        for tab in ("markdown", "ocr", "redmine", "system"):
+            self.assertTrue(self.page.evaluate(f"!!document.querySelector('[data-tab=\"{tab}\"]')"), tab)
+
+    def test_saved_active_tab_of_a_disabled_module_falls_back_to_first_tab(self):
+        self.assertEqual(self.page.evaluate(ACTIVE_PANE), "tab-system")
+
+    def test_switching_to_a_disabled_tab_is_ignored(self):
+        self.page.evaluate("switchTab('diff')")
+        self.page.settle(0.5)
+        self.assertEqual(self.page.evaluate(ACTIVE_PANE), "tab-system")
+        self.assertFalse(self.page.evaluate("AppModules.isTabEnabled('diff')"))
+        self.assertTrue(self.page.evaluate("AppModules.isTabEnabled('markdown')"))
+
+    def test_backend_returns_module_disabled_for_the_disabled_modules_rpc(self):
+        result = self.page.evaluate("eel.compute_text_diff('a', 'b', {})()")
+        self.assertEqual((result["code"], result["module"]), ("module_disabled", "diff"))
+
+    def test_page_loads_without_console_errors(self):
+        self.assertEqual(self.page.console_errors(), [])
+
+
+@unittest.skipUnless(find_browser(), "Chrome/Edge 가 없다")
+class TestWholeGroupDisabled(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        viewers = ["csv", "markdown", "mermaid", "slicer", "whisper", "ocr", "diff", "qr"]
+        cls._harness = FrontendHarness(modules={m: False for m in viewers})
+        cls.page = cls._harness.__enter__()
+        cls.page.open()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._harness.__exit__(None, None, None)
+
+    def test_dropdown_group_without_items_is_not_rendered(self):
+        self.assertFalse(self.page.evaluate("!!document.getElementById('viewer-diagram-dropdown')"))
+        self.assertTrue(self.page.evaluate("!!document.getElementById('workspace-dropdown')"))
+
+    def test_remaining_tabs_still_switch(self):
+        self.page.mark()
+        for tab in ("launch", "notes", "calendar", "emails", "redmine", "system"):
+            self.page.evaluate(f"switchTab('{tab}')")
+            self.page.settle(0.6)
+            self.assertEqual(self.page.evaluate(ACTIVE_PANE), f"tab-{tab}", tab)
+        self.assertEqual(self.page.console_errors(since_mark=True), [])
+
+
+
+CORE_STARTUP_SCRIPTS = {"module_loader.js", "console.js", "drag_drop.js", "system.js", "module_manager.js", "backup.js", "app.js"}
+EAGER_SCRIPTS = {"ai_search.js"}
+LAZY_TABS = ["launch", "generator", "jsrunner", "notes", "redmine", "calendar", "emails", "csv", "markdown",
+             "mermaid", "slicer", "whisper", "ocr", "diff", "qr"]
+
+
+def _manifests():
+    import glob
+    import json as _json
+    root = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+    result = {}
+    for path in glob.glob(_os.path.join(root, "modules", "*", "manifest.json")):
+        with open(path, encoding="utf-8") as f:
+            data = _json.load(f)
+        result[data["id"]] = data
+    return result, root
+
+
+def _modal_ids(root, fragment):
+    import re
+    with open(_os.path.join(root, "web", *fragment.split("/")), encoding="utf-8") as f:
+        return re.findall(r'<div id="([^"]+)" class="modal-overlay', f.read())
+
+
+def _script_requests(page):
+    return [url.split("/js/")[-1] for url in page.network_requests() if "/js/" in url and url.endswith(".js")]
+
+
+def _push(page, name, *args):
+    """Python 이 JS 함수를 호출하는 것과 같은 경로(eel.js 의 websocket onmessage)로 호출을 주입한다."""
+    import json as _json
+    message = _json.dumps({"call": 424242.5, "name": name, "args": list(args)})
+    return page.evaluate(f"eel._websocket.onmessage({{data: {_json.dumps(message)}}}), true")
+
+
+@unittest.skipUnless(find_browser(), "Chrome/Edge 가 없다")
+class TestEveryModuleIsLazy(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._harness = FrontendHarness()
+        cls.page = cls._harness.__enter__()
+        cls.manifests, cls.root = _manifests()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._harness.__exit__(None, None, None)
+
+    def setUp(self):
+        self.page.open()
+        self.page.reset_to_system_tab()
+        self.page.open()
+
+    def test_only_core_and_eager_scripts_are_requested_at_startup(self):
+        self.assertEqual(set(_script_requests(self.page)), CORE_STARTUP_SCRIPTS | EAGER_SCRIPTS)
+        self.assertFalse(self.page.evaluate("!!document.querySelector('.tab-pane:not(#tab-system)')"),
+                         "system 외의 패널은 처음 열기 전까지 DOM 에 없어야 한다")
+        self.assertEqual(self.page.evaluate("document.querySelectorAll('#module-modals > .modal-overlay').length"),
+                         len(_modal_ids(self.root, "modules/ai_search/modals.html")))
+
+    def test_every_lazy_tab_mounts_panel_modals_and_scripts_exactly_once(self):
+        self.page.mark()
+        for tab in LAZY_TABS:
+            with self.subTest(tab=tab):
+                self.page.evaluate(f"switchTab('{tab}')")
+                self.page.wait_for(f"{ACTIVE_PANE} === 'tab-{tab}'", timeout=30)
+                self.page.settle(0.8)
+                manifest = self.manifests[tab]
+                modals = manifest["frontend"].get("modals")
+                if modals:
+                    for modal_id in _modal_ids(self.root, modals):
+                        self.assertTrue(self.page.evaluate(f"!!document.querySelector('#module-modals > #{modal_id}')"),
+                                        f"{tab}: #{modal_id} 가 #module-modals 에 마운트되지 않았다")
+                        self.assertFalse(self.page.evaluate(f"!!document.querySelector('.tab-pane #{modal_id}')"),
+                                         f"{tab}: #{modal_id} 가 .tab-pane 안에 있다")
+        requests = _script_requests(self.page)
+        for tab in LAZY_TABS:
+            for script in self.manifests[tab]["frontend"]["scripts"]:
+                self.assertEqual(requests.count(script), 1, f"{tab}: {script} 요청 횟수")
+        self.assertEqual(self.page.console_errors(since_mark=True), [])
+
+    def test_modals_survive_tab_switches(self):
+        self.page.evaluate("switchTab('launch')")
+        self.page.wait_for(f"{ACTIVE_PANE} === 'tab-launch'")
+        self.page.evaluate("switchTab('system')")
+        self.page.settle(0.5)
+        self.assertTrue(self.page.evaluate("!!document.getElementById('shortcuts-modal')"))
+
+    def test_calendar_reminder_shows_a_toast_before_the_calendar_tab_is_ever_opened(self):
+        self.assertFalse(self.page.evaluate("!!document.getElementById('tab-calendar')"))
+        _push(self.page, "on_calendar_reminder_triggered",
+              {"title": "주간 회의", "calendar_name": "팀", "reminder_minutes": 10, "time_display": "10:00"})
+        self.page.wait_for("!!Array.from(document.querySelectorAll('#toast-container .toast-card')).find(t => t.textContent.includes('주간 회의'))",
+                           timeout=20)
+        self.assertEqual(self.page.evaluate(ACTIVE_PANE), "tab-system", "알림으로 모듈이 로드되어도 활성 탭은 바뀌지 않는다")
+        self.assertEqual(_script_requests(self.page).count("calendar.js"), 1)
+        self.assertTrue(self.page.evaluate("!!document.getElementById('tab-calendar')"))
+
+    def test_burst_of_reminders_before_load_are_all_delivered_once(self):
+        for index in range(3):
+            _push(self.page, "on_calendar_reminder_triggered",
+                  {"title": f"알림-{index}", "reminder_minutes": 5, "time_display": "09:00"})
+        self.page.wait_for("document.querySelectorAll('#toast-container .toast-card').length >= 3", timeout=20)
+        titles = self.page.evaluate("Array.from(document.querySelectorAll('#toast-container .toast-card')).map(t => t.textContent)")
+        for index in range(3):
+            self.assertEqual(sum(1 for t in titles if f"알림-{index}" in t), 1, f"알림-{index}")
+        self.assertEqual(_script_requests(self.page).count("calendar.js"), 1)
+
+    def test_whisper_progress_push_loads_the_module_and_runs_its_handler(self):
+        _push(self.page, "on_whisper_progress", {"run_id": 1, "status": "TRANSCRIBING", "progress": 10, "phase_message": "시작"})
+        self.page.wait_for("typeof setTranscribingUiState === 'function'", timeout=20)
+        self.assertEqual(_script_requests(self.page).count("whisper.js"), 1)
+        self.assertEqual(self.page.evaluate(ACTIVE_PANE), "tab-system")
+
+    def test_push_for_a_name_with_no_handler_yet_is_replayed_when_a_handler_registers(self):
+        _push(self.page, "on_replay_demo", {"n": 1})
+        _push(self.page, "on_replay_demo", {"n": 2})
+        result = self.page.evaluate("""
+(() => {
+  window.__demo = [];
+  eel['expose'](function onReplayDemo(p) { window.__demo.push(p.n); }, 'on_replay_demo');
+  return window.__demo;
+})()
+""")
+        self.assertEqual(result, [1, 2])
+
+    def test_pushes_arriving_through_the_websocket_path_before_modules_are_known(self):
+        self.page.evaluate(TestEventBuffering.SETUP_JS.replace("AppModules._registerManagedEvents([mod]);", ""))
+        _push(self.page, "on_fake_event", {"n": 1})
+        _push(self.page, "on_fake_event", {"n": 2})
+        self.assertEqual(self.page.evaluate("window.__got.length"), 0)
+        self.page.evaluate("AppModules._registerManagedEvents(AppModules.modules().filter(m => m.id === 'fake'))")
+        self.page.wait_for("window.__got.length === 2", timeout=20)
+        self.assertEqual(self.page.evaluate("window.__got.map(p => p.n)"), [1, 2])
+
+    def test_ai_search_is_available_from_startup_without_visiting_a_tab(self):
+        self.assertTrue(self.page.evaluate("!!document.querySelector('.header-ai-btn')"))
+        self.assertEqual(self.page.evaluate("typeof openAiSearchModal"), "function")
+        press_ctrl_k = "document.dispatchEvent(new KeyboardEvent('keydown', {key: 'k', ctrlKey: true, bubbles: true}))"
+        self.page.evaluate(press_ctrl_k)
+        self.page.settle(0.6)
+        self.assertTrue(self.page.evaluate("document.getElementById('ai-search-modal').classList.contains('show')"))
+        self.page.evaluate(press_ctrl_k)  # 다시 누르면 닫힌다 (ai_search.js 의 토글 동작)
+        self.page.settle(0.4)
+        self.assertFalse(self.page.evaluate("document.getElementById('ai-search-modal').classList.contains('show')"))
+        self.assertEqual(self.page.evaluate(ACTIVE_PANE), "tab-system")
+
+
+@unittest.skipUnless(find_browser(), "Chrome/Edge 가 없다")
+class TestOnlyCoreModulesEnabled(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        manifests, _root = _manifests()
+        off = {m: False for m, d in manifests.items() if not d["core"]}
+        cls._harness = FrontendHarness(modules=off)
+        cls.page = cls._harness.__enter__()
+        cls.page.open()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._harness.__exit__(None, None, None)
+
+    def test_navigation_has_only_the_system_tab(self):
+        self.assertEqual(self.page.evaluate("Array.from(document.querySelectorAll('[data-tab]')).map(e => e.dataset.tab)"), ["system"])
+        for group in ("workspace-dropdown", "viewer-diagram-dropdown"):
+            self.assertFalse(self.page.evaluate(f"!!document.getElementById('{group}')"), group)
+        self.assertFalse(self.page.evaluate("!!document.querySelector('.header-ai-btn')"))
+
+    def test_no_module_scripts_or_fragments_are_requested(self):
+        self.assertEqual(set(_script_requests(self.page)), CORE_STARTUP_SCRIPTS)
+        self.assertEqual([u for u in self.page.network_requests() if "/modules/" in u], [])
+        self.assertEqual(self.page.evaluate("document.querySelectorAll('#module-modals > *').length"), 0)
+
+    def test_page_has_no_console_errors_and_shell_features_work(self):
+        self.assertEqual(self.page.console_errors(), [])
+        self.assertEqual(self.page.evaluate(ACTIVE_PANE), "tab-system")
+        self.page.mark()
+        self.page.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'k', ctrlKey: true, bubbles: true}))")
+        self.page.evaluate("showToast('확인', '셸 토스트', 'info')")
+        self.page.settle(0.5)
+        self.assertEqual(self.page.console_errors(since_mark=True), [])
+        self.assertTrue(self.page.evaluate("document.getElementById('toast-container').textContent.includes('셸 토스트')"))
+
+    def test_events_of_disabled_modules_are_ignored_without_errors(self):
+        self.page.mark()
+        _push(self.page, "on_calendar_reminder_triggered", {"title": "무시", "reminder_minutes": 1})
+        self.page.settle(0.6)
+        self.assertEqual(self.page.console_errors(since_mark=True), [])
+        self.assertEqual(_script_requests(self.page).count("calendar.js"), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -27,7 +27,7 @@ import urllib.parse
 import urllib.error
 from typing import Dict, Any, List, Optional
 
-import eel
+from core import rpc
 from core.paths import APP_DIR, DATA_DIR, EMAILS_DIR
 from core.logger import log_event
 from services.db_service import get_db_connection
@@ -356,7 +356,7 @@ def _get_valid_google_access_token(account_cfg: Dict[str, Any], force_refresh: b
     return new_access_token
 
 
-@eel.expose
+@rpc.expose
 def start_google_oauth_flow(client_id: str, client_secret: str, username: str = "") -> Dict[str, Any]:
     """
     Google OAuth 2.0 Desktop Loopback + PKCE 브라우저 인증 수행 후 토큰 저장 및 사서함 폴더 목록 반환
@@ -674,7 +674,7 @@ def _connect_and_auth_imap(
         raise
 
 
-@eel.expose
+@rpc.expose
 def test_imap_connection(
     host: str,
     port: int,
@@ -736,7 +736,7 @@ def test_imap_connection(
         return {"status": "error", "message": f"서버 연결 실패: {str(conn_err)}"}
 
 
-@eel.expose
+@rpc.expose
 def get_imap_config() -> Dict[str, Any]:
     """저장된 최신 IMAP 계정 설정 조회"""
     try:
@@ -800,7 +800,7 @@ def get_imap_config() -> Dict[str, Any]:
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def save_imap_config(config: Dict[str, Any]) -> Dict[str, Any]:
     """IMAP 계정 설정 SQLite DB 저장"""
     try:
@@ -889,7 +889,7 @@ def save_imap_config(config: Dict[str, Any]) -> Dict[str, Any]:
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def cancel_imap_sync() -> Dict[str, Any]:
     """진행 중인 IMAP 동기화 취소 요청"""
     global _sync_cancel_requested
@@ -897,7 +897,7 @@ def cancel_imap_sync() -> Dict[str, Any]:
     return {"status": "success"}
 
 
-@eel.expose
+@rpc.expose
 def start_imap_sync(options: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """
     백그라운드 스레드에서 IMAP 메일 다운로드 및 단방향 아카이빙 실행
@@ -1223,8 +1223,7 @@ def _run_imap_sync_worker(options: Dict[str, Any]):
 def _notify_sync_progress(current: int, total: int, subject: str, percent: int):
     """Eel IPC를 통한 프론트엔드 진행률 알림"""
     try:
-        if hasattr(eel, 'on_imap_sync_progress'):
-            eel.on_imap_sync_progress(current, total, subject, percent)()
+        rpc.emit("on_imap_sync_progress", current, total, subject, percent)
     except Exception:
         pass
 
@@ -1232,8 +1231,7 @@ def _notify_sync_progress(current: int, total: int, subject: str, percent: int):
 def _notify_sync_complete(result: Dict[str, Any]):
     """Eel IPC를 통한 완료 알림"""
     try:
-        if hasattr(eel, 'on_imap_sync_complete'):
-            eel.on_imap_sync_complete(result)()
+        rpc.emit("on_imap_sync_complete", result)
     except Exception:
         pass
 
@@ -1241,8 +1239,7 @@ def _notify_sync_complete(result: Dict[str, Any]):
 def _notify_sync_error(message: str):
     """Eel IPC를 통한 오류 알림"""
     try:
-        if hasattr(eel, 'on_imap_sync_error'):
-            eel.on_imap_sync_error(message)()
+        rpc.emit("on_imap_sync_error", message)
 
     except Exception:
         pass
@@ -1254,11 +1251,14 @@ _poll_daemon_lock = threading.Lock()
 _last_poll_attempt_ts: float = 0.0
 
 
-def _imap_poll_daemon_loop():
+def _imap_poll_daemon_loop(stop_event=None):
     """주기적으로 imap_accounts.poll_interval_minutes를 확인하여 백그라운드 동기화 수행"""
     global _last_poll_attempt_ts
-    while True:
-        time.sleep(30)
+    if stop_event is None:
+        stop_event = threading.Event()
+    while not stop_event.is_set():
+        if stop_event.wait(30):
+            break
         try:
             if _is_sync_running:
                 continue
@@ -1316,15 +1316,37 @@ def _imap_poll_daemon_loop():
             log_event("warn", "IMAP", f"백그라운드 폴링 루프 예외: {e}")
 
 
+_poll_stop_event = None
+
+
 def start_imap_polling_daemon():
-    """IMAP 주기적 백그라운드 폴링 데몬 스레드 1회 기동"""
-    global _poll_daemon_started
+    """IMAP 주기적 백그라운드 폴링 데몬 기동 (멱등)"""
+    global _poll_daemon_started, _poll_stop_event
     with _poll_daemon_lock:
         if _poll_daemon_started:
             return
         _poll_daemon_started = True
-        t = threading.Thread(target=_imap_poll_daemon_loop, name="ImapPollingDaemon", daemon=True)
+        _poll_stop_event = threading.Event()
+        t = threading.Thread(
+            target=_imap_poll_daemon_loop, args=(_poll_stop_event,), name="ImapPollingDaemon", daemon=True
+        )
         t.start()
 
 
-start_imap_polling_daemon()
+def stop_imap_polling_daemon():
+    """폴링 데몬 종료를 신호한다 (블로킹하지 않음). 진행 중인 동기화 워커는 스스로 마무리된다."""
+    global _poll_daemon_started
+    with _poll_daemon_lock:
+        if _poll_stop_event is not None:
+            _poll_stop_event.set()
+        _poll_daemon_started = False
+
+
+def init():
+    """서비스 수명 주기 훅 (멱등): IMAP 폴링 데몬 기동."""
+    start_imap_polling_daemon()
+
+
+def shutdown():
+    """서비스 수명 주기 훅: IMAP 폴링 데몬 종료를 신호한다 (블로킹하지 않음)."""
+    stop_imap_polling_daemon()

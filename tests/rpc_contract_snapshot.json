@@ -1,0 +1,994 @@
+{
+  "contract": {
+    "errors": [],
+    "js_dynamic_access": [],
+    "js_handlers": {
+      "on_backend_log": [
+        "web/js/console.js"
+      ],
+      "on_calendar_reminder_triggered": [
+        "web/js/calendar.js"
+      ],
+      "on_diarization_model_download_progress": [
+        "web/js/whisper.js"
+      ],
+      "on_eml_import_progress": [
+        "web/js/email_viewer.js"
+      ],
+      "on_imap_sync_complete": [
+        "web/js/email_viewer.js"
+      ],
+      "on_imap_sync_error": [
+        "web/js/email_viewer.js"
+      ],
+      "on_imap_sync_progress": [
+        "web/js/email_viewer.js"
+      ],
+      "on_whisper_progress": [
+        "web/js/whisper.js"
+      ]
+    },
+    "js_referenced": {
+      "add_audio_files": [
+        "web/js/whisper.js"
+      ],
+      "add_stock_group": [
+        "web/js/widget.js"
+      ],
+      "add_stock_symbol": [
+        "web/js/widget.js"
+      ],
+      "ai_compare_similarity": [
+        "web/js/ai_search.js"
+      ],
+      "ai_semantic_search": [
+        "web/js/ai_search.js"
+      ],
+      "cancel_imap_sync": [
+        "web/js/email_viewer.js"
+      ],
+      "cancel_transcription_run": [
+        "web/js/whisper.js"
+      ],
+      "check_network_ping": [
+        "web/js/system.js"
+      ],
+      "check_redmine_updates_for_notification": [
+        "web/js/redmine.js"
+      ],
+      "clear_all_emails": [
+        "web/js/email_viewer.js"
+      ],
+      "clear_ocr_history": [
+        "web/js/ocr.js"
+      ],
+      "clear_qr_history": [
+        "web/js/qr_toolkit.js"
+      ],
+      "compute_text_diff": [
+        "web/js/diff_checker.js"
+      ],
+      "create_redmine_issue": [
+        "web/js/redmine.js"
+      ],
+      "delete_audio_file": [
+        "web/js/whisper.js"
+      ],
+      "delete_custom_mock_template": [
+        "web/js/mock_data_studio.js"
+      ],
+      "delete_diagram_item": [
+        "web/js/mermaid_diagram.js"
+      ],
+      "delete_email": [
+        "web/js/email_viewer.js"
+      ],
+      "delete_event_reminder": [
+        "web/js/calendar.js"
+      ],
+      "delete_note_category": [
+        "web/js/notes.js"
+      ],
+      "delete_ocr_history": [
+        "web/js/ocr.js"
+      ],
+      "delete_qr_history": [
+        "web/js/qr_toolkit.js"
+      ],
+      "delete_transcription_run": [
+        "web/js/whisper.js"
+      ],
+      "detect_image_gaps": [
+        "web/js/image_slicer.js"
+      ],
+      "download_diarization_models": [
+        "web/js/whisper.js"
+      ],
+      "execute_quick_launch_item": [
+        "web/js/quick_launch.js",
+        "web/js/widget.js"
+      ],
+      "export_csv_to_excel": [
+        "web/js/csv_viewer.js"
+      ],
+      "export_subtitles": [
+        "web/js/whisper.js"
+      ],
+      "export_toolkit_data": [
+        "web/js/backup.js"
+      ],
+      "export_toolkit_to_file": [
+        "web/js/backup.js"
+      ],
+      "fetch_calendar_events": [
+        "web/js/calendar.js"
+      ],
+      "get_all_emails_summary": [
+        "web/js/email_viewer.js"
+      ],
+      "get_app_settings": [
+        "web/js/app.js"
+      ],
+      "get_audio_library": [
+        "web/js/whisper.js"
+      ],
+      "get_audio_runs": [
+        "web/js/whisper.js"
+      ],
+      "get_backend_system_logs": [
+        "web/js/console.js"
+      ],
+      "get_cached_calendar_events": [
+        "web/js/calendar.js"
+      ],
+      "get_calendar_config": [
+        "web/js/calendar.js"
+      ],
+      "get_current_timestamp": [
+        "web/js/system.js"
+      ],
+      "get_custom_mock_templates": [
+        "web/js/mock_data_studio.js"
+      ],
+      "get_diagrams": [
+        "web/js/mermaid_diagram.js"
+      ],
+      "get_diff_sample_texts": [
+        "web/js/diff_checker.js"
+      ],
+      "get_email_detail": [
+        "web/js/email_viewer.js"
+      ],
+      "get_emails_chunk": [
+        "web/js/email_viewer.js"
+      ],
+      "get_folder_shortcuts": [
+        "web/js/shortcuts.js"
+      ],
+      "get_generators": [
+        "web/js/generator.js"
+      ],
+      "get_imap_config": [
+        "web/js/email_viewer.js"
+      ],
+      "get_modules": [
+        "web/js/module_loader.js",
+        "web/js/module_manager.js",
+        "web/js/widget_modules.js"
+      ],
+      "get_note_categories": [
+        "web/js/notes.js"
+      ],
+      "get_notes": [
+        "web/js/notes.js"
+      ],
+      "get_ocr_capabilities": [
+        "web/js/ocr.js"
+      ],
+      "get_ocr_history": [
+        "web/js/ocr.js"
+      ],
+      "get_ocr_session_token": [
+        "web/js/ocr.js"
+      ],
+      "get_qr_history": [
+        "web/js/qr_toolkit.js"
+      ],
+      "get_quick_launch_items": [
+        "web/js/quick_launch.js",
+        "web/js/widget.js"
+      ],
+      "get_redmine_config": [
+        "web/js/redmine.js"
+      ],
+      "get_redmine_issue_detail": [
+        "web/js/redmine.js"
+      ],
+      "get_redmine_issues": [
+        "web/js/redmine.js"
+      ],
+      "get_redmine_metadata": [
+        "web/js/redmine.js"
+      ],
+      "get_redmine_project_members": [
+        "web/js/redmine.js"
+      ],
+      "get_redmine_projects": [
+        "web/js/redmine.js"
+      ],
+      "get_redmine_wiki_detail": [
+        "web/js/redmine.js"
+      ],
+      "get_redmine_wikis": [
+        "web/js/redmine.js"
+      ],
+      "get_registered_backup_modules": [
+        "web/js/backup.js"
+      ],
+      "get_run_detail": [
+        "web/js/whisper.js"
+      ],
+      "get_stock_connection_config": [
+        "web/js/widget.js"
+      ],
+      "get_stock_dashboard_data": [
+        "web/js/widget.js"
+      ],
+      "get_system_info": [
+        "web/js/system.js"
+      ],
+      "get_system_metrics": [
+        "web/js/widget.js"
+      ],
+      "get_whisper_system_info": [
+        "web/js/whisper.js"
+      ],
+      "import_eml_files_dialog": [
+        "web/js/email_viewer.js"
+      ],
+      "import_eml_folder_dialog": [
+        "web/js/email_viewer.js"
+      ],
+      "import_eml_raw_text": [
+        "web/js/email_viewer.js"
+      ],
+      "import_toolkit_data": [
+        "web/js/backup.js"
+      ],
+      "open_directory": [
+        "web/js/shortcuts.js"
+      ],
+      "open_email_attachment": [
+        "web/js/email_viewer.js"
+      ],
+      "open_eml_in_os": [
+        "web/js/email_viewer.js"
+      ],
+      "open_external_url": [
+        "web/js/qr_toolkit.js"
+      ],
+      "open_main_window": [
+        "web/js/widget.js"
+      ],
+      "open_ocr_file_dialog": [
+        "web/js/ocr.js"
+      ],
+      "open_terminal_at": [
+        "web/js/shortcuts.js"
+      ],
+      "parse_qr_data": [
+        "web/js/qr_toolkit.js"
+      ],
+      "parse_raw_csv_text": [
+        "web/js/csv_viewer.js"
+      ],
+      "pick_backup_file_and_get_summary": [
+        "web/js/backup.js"
+      ],
+      "pick_image_file": [
+        "web/js/image_slicer.js"
+      ],
+      "preview_mock_data": [
+        "web/js/mock_data_studio.js"
+      ],
+      "read_csv_from_path": [
+        "web/js/csv_viewer.js"
+      ],
+      "read_markdown_from_path": [
+        "web/js/markdown_viewer.js"
+      ],
+      "recognize_ocr_base64": [
+        "web/js/ocr.js"
+      ],
+      "recognize_ocr_source": [
+        "web/js/ocr.js"
+      ],
+      "refresh_stock_data": [
+        "web/js/widget.js"
+      ],
+      "remove_stock_group": [
+        "web/js/widget.js"
+      ],
+      "remove_stock_symbol": [
+        "web/js/widget.js"
+      ],
+      "rename_speaker": [
+        "web/js/whisper.js"
+      ],
+      "rename_stock_group": [
+        "web/js/widget.js"
+      ],
+      "reorder_note_categories": [
+        "web/js/notes.js"
+      ],
+      "reorder_stock_group_codes": [
+        "web/js/widget.js"
+      ],
+      "restart_app": [
+        "web/js/system.js",
+        "web/js/widget.js"
+      ],
+      "restore_toolkit_from_file": [
+        "web/js/backup.js"
+      ],
+      "save_all_email_attachments_dialog": [
+        "web/js/email_viewer.js"
+      ],
+      "save_app_settings": [
+        "web/js/app.js"
+      ],
+      "save_calendar_config": [
+        "web/js/calendar.js"
+      ],
+      "save_csv_to_file": [
+        "web/js/csv_viewer.js"
+      ],
+      "save_custom_mock_template": [
+        "web/js/mock_data_studio.js"
+      ],
+      "save_diagrams": [
+        "web/js/mermaid_diagram.js"
+      ],
+      "save_email_attachment_dialog": [
+        "web/js/email_viewer.js"
+      ],
+      "save_folder_shortcuts": [
+        "web/js/shortcuts.js"
+      ],
+      "save_generators": [
+        "web/js/generator.js"
+      ],
+      "save_imap_config": [
+        "web/js/email_viewer.js"
+      ],
+      "save_markdown_to_file": [
+        "web/js/markdown_viewer.js"
+      ],
+      "save_mock_data_csv_dialog": [
+        "web/js/mock_data_studio.js"
+      ],
+      "save_mock_data_excel_dialog": [
+        "web/js/mock_data_studio.js"
+      ],
+      "save_module_settings": [
+        "web/js/module_manager.js"
+      ],
+      "save_note_category": [
+        "web/js/notes.js"
+      ],
+      "save_notes": [
+        "web/js/notes.js"
+      ],
+      "save_qr_history": [
+        "web/js/qr_toolkit.js"
+      ],
+      "save_quick_launch_items": [
+        "web/js/quick_launch.js"
+      ],
+      "save_redmine_config": [
+        "web/js/redmine.js"
+      ],
+      "save_redmine_wiki_page": [
+        "web/js/redmine.js"
+      ],
+      "save_stock_api_keys": [
+        "web/js/widget.js"
+      ],
+      "save_stock_connection_config": [
+        "web/js/widget.js"
+      ],
+      "search_stock_master": [
+        "web/js/widget.js"
+      ],
+      "select_and_read_csv_file": [
+        "web/js/csv_viewer.js"
+      ],
+      "select_and_read_diff_file": [
+        "web/js/diff_checker.js"
+      ],
+      "select_and_read_markdown_file": [
+        "web/js/markdown_viewer.js"
+      ],
+      "select_audio_files_dialog": [
+        "web/js/whisper.js"
+      ],
+      "select_file_dialog": [
+        "web/js/quick_launch.js"
+      ],
+      "select_folder_dialog": [
+        "web/js/shortcuts.js"
+      ],
+      "set_active_stock_group": [
+        "web/js/widget.js"
+      ],
+      "set_event_reminder": [
+        "web/js/calendar.js"
+      ],
+      "set_redmine_favorite_projects": [
+        "web/js/redmine.js"
+      ],
+      "shutdown_app": [
+        "web/js/system.js",
+        "web/js/widget.js"
+      ],
+      "slice_and_export_zip": [
+        "web/js/image_slicer.js"
+      ],
+      "slice_and_save_to_folder": [
+        "web/js/image_slicer.js"
+      ],
+      "start_google_oauth_flow": [
+        "web/js/email_viewer.js"
+      ],
+      "start_imap_sync": [
+        "web/js/email_viewer.js"
+      ],
+      "start_transcription_run": [
+        "web/js/whisper.js"
+      ],
+      "sync_redmine_all": [
+        "web/js/redmine.js"
+      ],
+      "test_imap_connection": [
+        "web/js/email_viewer.js"
+      ],
+      "test_redmine_connection": [
+        "web/js/redmine.js"
+      ],
+      "toggle_redmine_project_favorite": [
+        "web/js/redmine.js"
+      ],
+      "update_diagram": [
+        "web/js/mermaid_diagram.js"
+      ],
+      "update_email_category": [
+        "web/js/email_viewer.js"
+      ],
+      "update_redmine_issue": [
+        "web/js/redmine.js"
+      ],
+      "update_segment_text": [
+        "web/js/whisper.js"
+      ],
+      "warmup_ai_engine_async": [
+        "web/js/ai_search.js"
+      ]
+    },
+    "python_exposed": {
+      "add_audio_files": [
+        "services/whisper_service.py"
+      ],
+      "add_stock_group": [
+        "services/stock_service.py"
+      ],
+      "add_stock_symbol": [
+        "services/stock_service.py"
+      ],
+      "ai_compare_similarity": [
+        "services/ai_search_service.py"
+      ],
+      "ai_semantic_search": [
+        "services/ai_search_service.py"
+      ],
+      "cancel_imap_sync": [
+        "services/imap_service.py"
+      ],
+      "cancel_transcription_run": [
+        "services/whisper_service.py"
+      ],
+      "check_network_ping": [
+        "services/system_service.py"
+      ],
+      "check_redmine_updates_for_notification": [
+        "services/redmine_service.py"
+      ],
+      "clear_all_emails": [
+        "services/email_service.py"
+      ],
+      "clear_ocr_history": [
+        "services/ocr_service.py"
+      ],
+      "clear_ocr_sources": [
+        "services/ocr_service.py"
+      ],
+      "clear_qr_history": [
+        "services/qr_service.py"
+      ],
+      "compute_text_diff": [
+        "services/diff_service.py"
+      ],
+      "create_redmine_issue": [
+        "services/redmine_service.py"
+      ],
+      "delete_audio_file": [
+        "services/whisper_service.py"
+      ],
+      "delete_custom_mock_template": [
+        "services/mock_data_service.py"
+      ],
+      "delete_diagram_item": [
+        "services/diagram_service.py"
+      ],
+      "delete_email": [
+        "services/email_service.py"
+      ],
+      "delete_event_reminder": [
+        "services/calendar_service.py"
+      ],
+      "delete_note_category": [
+        "services/notes_service.py"
+      ],
+      "delete_ocr_history": [
+        "services/ocr_service.py"
+      ],
+      "delete_qr_history": [
+        "services/qr_service.py"
+      ],
+      "delete_transcription_run": [
+        "services/whisper_service.py"
+      ],
+      "detect_image_gaps": [
+        "services/image_service.py"
+      ],
+      "download_diarization_models": [
+        "services/whisper_service.py"
+      ],
+      "execute_quick_launch_item": [
+        "services/quick_launch_service.py"
+      ],
+      "export_csv_to_excel": [
+        "services/csv_service.py"
+      ],
+      "export_subtitles": [
+        "services/whisper_service.py"
+      ],
+      "export_toolkit_data": [
+        "services/backup_service.py"
+      ],
+      "export_toolkit_to_file": [
+        "services/backup_service.py"
+      ],
+      "fetch_calendar_events": [
+        "services/calendar_service.py"
+      ],
+      "fetch_project_wikis": [
+        "services/redmine_service.py"
+      ],
+      "fetch_redmine_metadata": [
+        "services/redmine_service.py"
+      ],
+      "fetch_redmine_projects": [
+        "services/redmine_service.py"
+      ],
+      "get_all_emails_summary": [
+        "services/email_service.py"
+      ],
+      "get_app_settings": [
+        "services/settings_service.py"
+      ],
+      "get_audio_library": [
+        "services/whisper_service.py"
+      ],
+      "get_audio_runs": [
+        "services/whisper_service.py"
+      ],
+      "get_backend_system_logs": [
+        "core/logger.py"
+      ],
+      "get_cached_calendar_events": [
+        "services/calendar_service.py"
+      ],
+      "get_calendar_config": [
+        "services/calendar_service.py"
+      ],
+      "get_current_timestamp": [
+        "services/system_service.py"
+      ],
+      "get_custom_mock_templates": [
+        "services/mock_data_service.py"
+      ],
+      "get_diagrams": [
+        "services/diagram_service.py"
+      ],
+      "get_diff_sample_texts": [
+        "services/diff_service.py"
+      ],
+      "get_email_categories": [
+        "services/email_service.py"
+      ],
+      "get_email_detail": [
+        "services/email_service.py"
+      ],
+      "get_emails_chunk": [
+        "services/email_service.py"
+      ],
+      "get_event_reminders": [
+        "services/calendar_service.py"
+      ],
+      "get_folder_shortcuts": [
+        "services/shortcuts_service.py"
+      ],
+      "get_generators": [
+        "services/generator_service.py"
+      ],
+      "get_imap_config": [
+        "services/imap_service.py"
+      ],
+      "get_modules": [
+        "services/system_service.py"
+      ],
+      "get_note_categories": [
+        "services/notes_service.py"
+      ],
+      "get_notes": [
+        "services/notes_service.py"
+      ],
+      "get_ocr_capabilities": [
+        "services/ocr_service.py"
+      ],
+      "get_ocr_history": [
+        "services/ocr_service.py"
+      ],
+      "get_ocr_session_token": [
+        "services/ocr_service.py"
+      ],
+      "get_qr_history": [
+        "services/qr_service.py"
+      ],
+      "get_quick_launch_items": [
+        "services/quick_launch_service.py"
+      ],
+      "get_redmine_config": [
+        "services/redmine_service.py"
+      ],
+      "get_redmine_issue_detail": [
+        "services/redmine_service.py"
+      ],
+      "get_redmine_issues": [
+        "services/redmine_service.py"
+      ],
+      "get_redmine_metadata": [
+        "services/redmine_service.py"
+      ],
+      "get_redmine_project_members": [
+        "services/redmine_service.py"
+      ],
+      "get_redmine_projects": [
+        "services/redmine_service.py"
+      ],
+      "get_redmine_tracker_status_map": [
+        "services/redmine_service.py"
+      ],
+      "get_redmine_wiki_detail": [
+        "services/redmine_service.py"
+      ],
+      "get_redmine_wikis": [
+        "services/redmine_service.py"
+      ],
+      "get_registered_backup_modules": [
+        "services/backup_service.py"
+      ],
+      "get_run_detail": [
+        "services/whisper_service.py"
+      ],
+      "get_stock_connection_config": [
+        "services/stock_service.py"
+      ],
+      "get_stock_dashboard_data": [
+        "services/stock_service.py"
+      ],
+      "get_system_info": [
+        "services/system_service.py"
+      ],
+      "get_system_metrics": [
+        "services/system_service.py"
+      ],
+      "get_whisper_system_info": [
+        "services/whisper_service.py"
+      ],
+      "import_eml_files_dialog": [
+        "services/email_service.py"
+      ],
+      "import_eml_folder_dialog": [
+        "services/email_service.py"
+      ],
+      "import_eml_raw_text": [
+        "services/email_service.py"
+      ],
+      "import_toolkit_data": [
+        "services/backup_service.py"
+      ],
+      "load_image_from_path": [
+        "services/image_service.py"
+      ],
+      "open_directory": [
+        "services/shortcuts_service.py"
+      ],
+      "open_email_attachment": [
+        "services/email_service.py"
+      ],
+      "open_eml_in_os": [
+        "services/email_service.py"
+      ],
+      "open_external_url": [
+        "services/qr_service.py"
+      ],
+      "open_main_window": [
+        "services/system_service.py"
+      ],
+      "open_ocr_file_dialog": [
+        "services/ocr_service.py"
+      ],
+      "open_terminal_at": [
+        "services/shortcuts_service.py"
+      ],
+      "parse_qr_data": [
+        "services/qr_service.py"
+      ],
+      "parse_raw_csv_text": [
+        "services/csv_service.py"
+      ],
+      "pick_backup_file_and_get_summary": [
+        "services/backup_service.py"
+      ],
+      "pick_image_file": [
+        "services/image_service.py"
+      ],
+      "pick_output_folder": [
+        "services/image_service.py"
+      ],
+      "preview_mock_data": [
+        "services/mock_data_service.py"
+      ],
+      "read_csv_from_path": [
+        "services/csv_service.py"
+      ],
+      "read_markdown_from_path": [
+        "services/markdown_service.py"
+      ],
+      "recognize_ocr_base64": [
+        "services/ocr_service.py"
+      ],
+      "recognize_ocr_file": [
+        "services/ocr_service.py"
+      ],
+      "recognize_ocr_source": [
+        "services/ocr_service.py"
+      ],
+      "refresh_stock_data": [
+        "services/stock_service.py"
+      ],
+      "remove_stock_group": [
+        "services/stock_service.py"
+      ],
+      "remove_stock_symbol": [
+        "services/stock_service.py"
+      ],
+      "rename_speaker": [
+        "services/whisper_service.py"
+      ],
+      "rename_stock_group": [
+        "services/stock_service.py"
+      ],
+      "reorder_note_categories": [
+        "services/notes_service.py"
+      ],
+      "reorder_stock_group_codes": [
+        "services/stock_service.py"
+      ],
+      "reset_default_generators": [
+        "services/generator_service.py"
+      ],
+      "restart_app": [
+        "services/system_service.py"
+      ],
+      "restore_toolkit_from_file": [
+        "services/backup_service.py"
+      ],
+      "save_all_email_attachments_dialog": [
+        "services/email_service.py"
+      ],
+      "save_app_settings": [
+        "services/settings_service.py"
+      ],
+      "save_calendar_config": [
+        "services/calendar_service.py"
+      ],
+      "save_csv_to_file": [
+        "services/csv_service.py"
+      ],
+      "save_custom_mock_template": [
+        "services/mock_data_service.py"
+      ],
+      "save_diagrams": [
+        "services/diagram_service.py"
+      ],
+      "save_email_attachment_dialog": [
+        "services/email_service.py"
+      ],
+      "save_folder_shortcuts": [
+        "services/shortcuts_service.py"
+      ],
+      "save_generators": [
+        "services/generator_service.py"
+      ],
+      "save_imap_config": [
+        "services/imap_service.py"
+      ],
+      "save_markdown_to_file": [
+        "services/markdown_service.py"
+      ],
+      "save_mock_data_csv_dialog": [
+        "services/mock_data_service.py"
+      ],
+      "save_mock_data_excel_dialog": [
+        "services/mock_data_service.py"
+      ],
+      "save_module_settings": [
+        "services/system_service.py"
+      ],
+      "save_note_category": [
+        "services/notes_service.py"
+      ],
+      "save_notes": [
+        "services/notes_service.py"
+      ],
+      "save_qr_history": [
+        "services/qr_service.py"
+      ],
+      "save_qr_image_dialog": [
+        "services/qr_service.py"
+      ],
+      "save_quick_launch_items": [
+        "services/quick_launch_service.py"
+      ],
+      "save_redmine_config": [
+        "services/redmine_service.py"
+      ],
+      "save_redmine_wiki_page": [
+        "services/redmine_service.py"
+      ],
+      "save_stock_api_keys": [
+        "services/stock_service.py"
+      ],
+      "save_stock_connection_config": [
+        "services/stock_service.py"
+      ],
+      "search_stock_master": [
+        "services/stock_service.py"
+      ],
+      "select_and_read_csv_file": [
+        "services/csv_service.py"
+      ],
+      "select_and_read_diff_file": [
+        "services/diff_service.py"
+      ],
+      "select_and_read_markdown_file": [
+        "services/markdown_service.py"
+      ],
+      "select_audio_files_dialog": [
+        "services/dialog_service.py"
+      ],
+      "select_file_dialog": [
+        "services/dialog_service.py"
+      ],
+      "select_folder_dialog": [
+        "services/dialog_service.py"
+      ],
+      "set_active_stock_group": [
+        "services/stock_service.py"
+      ],
+      "set_event_reminder": [
+        "services/calendar_service.py"
+      ],
+      "set_redmine_favorite_projects": [
+        "services/redmine_service.py"
+      ],
+      "shutdown_app": [
+        "services/system_service.py"
+      ],
+      "slice_and_export_zip": [
+        "services/image_service.py"
+      ],
+      "slice_and_save_to_folder": [
+        "services/image_service.py"
+      ],
+      "start_google_oauth_flow": [
+        "services/imap_service.py"
+      ],
+      "start_imap_sync": [
+        "services/imap_service.py"
+      ],
+      "start_transcription_run": [
+        "services/whisper_service.py"
+      ],
+      "sync_redmine_all": [
+        "services/redmine_service.py"
+      ],
+      "sync_redmine_issues": [
+        "services/redmine_service.py"
+      ],
+      "test_imap_connection": [
+        "services/imap_service.py"
+      ],
+      "test_redmine_connection": [
+        "services/redmine_service.py"
+      ],
+      "toggle_redmine_project_favorite": [
+        "services/redmine_service.py"
+      ],
+      "update_diagram": [
+        "services/diagram_service.py"
+      ],
+      "update_email_category": [
+        "services/email_service.py"
+      ],
+      "update_redmine_issue": [
+        "services/redmine_service.py"
+      ],
+      "update_segment_text": [
+        "services/whisper_service.py"
+      ],
+      "warmup_ai_engine_async": [
+        "services/ai_search_service.py"
+      ]
+    },
+    "python_pushes": {
+      "onStockTickUpdate": [
+        "services/stock_service.py"
+      ],
+      "on_backend_log": [
+        "core/logger.py"
+      ],
+      "on_calendar_reminder_triggered": [
+        "services/calendar_service.py"
+      ],
+      "on_diarization_model_download_progress": [
+        "services/whisper_service.py"
+      ],
+      "on_eml_import_progress": [
+        "services/email_service.py"
+      ],
+      "on_imap_sync_complete": [
+        "services/imap_service.py"
+      ],
+      "on_imap_sync_error": [
+        "services/imap_service.py"
+      ],
+      "on_imap_sync_progress": [
+        "services/imap_service.py"
+      ],
+      "on_whisper_progress": [
+        "services/whisper_service.py"
+      ]
+    },
+    "version": 1
+  },
+  "known_drift": {
+    "duplicate_python_exposes": [],
+    "js_calls_without_python_expose": [],
+    "python_pushes_without_js_handler": [
+      "onStockTickUpdate"
+    ]
+  }
+}

@@ -10,7 +10,8 @@ import io
 import json
 import zipfile
 import datetime
-import eel
+from core import rpc
+from core import dialogs
 from core.paths import APP_DIR, BUNDLE_DIR, DATA_DIR, DB_PATH
 from services.db_service import get_db_connection
 import core.logger
@@ -20,68 +21,20 @@ base_dir = APP_DIR
 # ==========================================
 # 데이터 모듈 확장성 레지스트리 (Data Module Registry)
 # ==========================================
-DATA_REGISTRY = {
-    "shortcuts": {
-        "label": "폴더 바로가기",
-        "icon": "📁",
-        "type": "sqlite",
-        "table": "shortcuts"
-    },
-    "quick_launch": {
-        "label": "빠른 실행",
-        "icon": "⚡",
-        "type": "sqlite",
-        "table": "quick_launch"
-    },
-    "generators": {
-        "label": "데이터 생성기",
-        "icon": "🔢",
-        "type": "sqlite",
-        "table": "generators"
-    },
-    "notes": {
-        "label": "빠른 메모",
-        "icon": "📝",
-        "type": "sqlite",
-        "table": "notes"
-    },
-    "diagrams": {
-        "label": "Mermaid 다이어그램",
-        "icon": "📊",
-        "type": "sqlite",
-        "table": "diagrams"
-    },
-    "emails": {
-        "label": "이메일 아카이브",
-        "icon": "📧",
-        "type": "sqlite",
-        "table": "emails"
-    },
-    "mock_templates": {
-        "label": "모의 데이터 양식",
-        "icon": "🎲",
-        "type": "sqlite",
-        "table": "mock_templates"
-    },
-    "calendar": {
-        "label": "달력 & 일정 구독",
-        "icon": "📅",
-        "type": "json",
-        "filename": "calendar_config.json"
-    },
-    "settings": {
-        "label": "앱 설정 & UI 레이아웃",
-        "icon": "⚙️",
-        "type": "json",
-        "filename": "app_settings.json"
-    },
-    "redmine_config": {
-        "label": "Redmine 연동 설정",
-        "icon": "🦊",
-        "type": "sqlite",
-        "table": "redmine_config"
-    }
-}
+# 백업 대상은 각 모듈의 매니페스트(modules/<id>/manifest.json 의 "backup")에서 온다.
+# 활성 모듈의 항목만 포함하므로 비활성 모듈의 데이터는 내보내기 대상이 아니다. (비활성 모듈의 데이터는 삭제하지 않는다.)
+# 복원 쿼리는 테이블 스키마와 함께 db_service 중심으로 유지되어 이 파일의 _execute_restore_payload 에 있다.
+def _data_registry():
+    """활성 모듈의 매니페스트에서 만든 백업 대상 레지스트리 {key: meta}."""
+    import core.modules as module_loader
+    return module_loader.load_modules().backup_registry()
+
+
+def __getattr__(name):
+    """하위 호환: services.backup_service.DATA_REGISTRY 접근은 현재 레지스트리를 반환한다."""
+    if name == "DATA_REGISTRY":
+        return _data_registry()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _read_json_file(file_path):
@@ -111,7 +64,7 @@ def _format_file_size(size_in_bytes: int) -> str:
         return f"{size_in_bytes / (1024 * 1024):.1f} MB"
 
 
-@eel.expose
+@rpc.expose
 def get_registered_backup_modules():
     """현재 등록된 모든 데이터 모듈 정보 및 각 모듈별 저장 항목 수 반환"""
     modules_info = []
@@ -121,7 +74,7 @@ def get_registered_backup_modules():
     except Exception:
         conn = None
 
-    for key, meta in DATA_REGISTRY.items():
+    for key, meta in _data_registry().items():
         count = 0
         exists = False
 
@@ -168,8 +121,9 @@ def get_registered_backup_modules():
 
 def _build_export_payload(selected_keys):
     """선택된 모듈들의 데이터를 추출하여 통합 딕셔너리 생성"""
+    registry = _data_registry()
     if not selected_keys:
-        selected_keys = list(DATA_REGISTRY.keys())
+        selected_keys = list(registry.keys())
 
     export_payload = {
         "app": "Utility-Toolkit",
@@ -181,9 +135,9 @@ def _build_export_payload(selected_keys):
     conn = get_db_connection()
     try:
         for key in selected_keys:
-            if key not in DATA_REGISTRY:
+            if key not in registry:
                 continue
-            meta = DATA_REGISTRY[key]
+            meta = registry[key]
 
             if meta.get("type") == "sqlite":
                 table = meta["table"]
@@ -220,7 +174,7 @@ def _build_export_payload(selected_keys):
     return export_payload
 
 
-@eel.expose
+@rpc.expose
 def export_toolkit_data(selected_keys=None):
     """
     [하위 호환 및 클립보드 복사용]
@@ -238,7 +192,7 @@ def export_toolkit_data(selected_keys=None):
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def export_toolkit_to_file(selected_keys=None, preferred_format="json"):
     """
     [Zero-Memory 백엔드 직접 파일 저장]
@@ -246,19 +200,14 @@ def export_toolkit_to_file(selected_keys=None, preferred_format="json"):
     - 브라우저 WebSocket으로 수십 MB의 데이터를 전송하지 않으므로 메모리 부하 0
     """
     try:
-        import tkinter as tk
-        from tkinter import filedialog
 
         if not selected_keys:
-            selected_keys = list(DATA_REGISTRY.keys())
+            selected_keys = list(_data_registry().keys())
 
         now_str = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
         default_name = f"utility-toolkit-backup-{now_str}.json"
 
-        root = tk.Tk()
-        root.withdraw()
-        root.attributes('-topmost', True)
-        save_path = filedialog.asksaveasfilename(
+        save_path = dialogs.save_file(
             title="통합 백업 파일 저장 위치 선택",
             initialfile=default_name,
             defaultextension=".json",
@@ -268,7 +217,6 @@ def export_toolkit_to_file(selected_keys=None, preferred_format="json"):
                 ("모든 파일 (*.*)", "*.*")
             ]
         )
-        root.destroy()
 
         if not save_path:
             return {"status": "cancelled"}
@@ -304,7 +252,7 @@ def export_toolkit_to_file(selected_keys=None, preferred_format="json"):
         return {"status": "error", "message": f"백업 파일 저장 실패: {str(e)}"}
 
 
-@eel.expose
+@rpc.expose
 def pick_backup_file_and_get_summary():
     """
     [Zero-Memory 백엔드 파일 열기 및 요약 분석]
@@ -312,13 +260,8 @@ def pick_backup_file_and_get_summary():
     브라우저에는 오직 '모듈별 요약 정보(이름, 아이콘, 항목 수)'만 반환
     """
     try:
-        import tkinter as tk
-        from tkinter import filedialog
 
-        root = tk.Tk()
-        root.withdraw()
-        root.attributes('-topmost', True)
-        file_path = filedialog.askopenfilename(
+        file_path = dialogs.open_file(
             title="복원할 백업 파일(.json 또는 .zip) 선택",
             filetypes=[
                 ("백업 파일 (*.json;*.zip)", "*.json;*.zip"),
@@ -327,7 +270,6 @@ def pick_backup_file_and_get_summary():
                 ("모든 파일 (*.*)", "*.*")
             ]
         )
-        root.destroy()
 
         if not file_path:
             return {"status": "cancelled"}
@@ -362,9 +304,10 @@ def pick_backup_file_and_get_summary():
             return {"status": "error", "message": "백업 파일 내에 복원 가능한 데이터 모듈이 없습니다."}
 
         # 브라우저 UI 표시용 가벼운 요약 메타데이터 생성 (대용량 레코드 본문은 전송하지 않음!)
+        registry = _data_registry()
         modules_summary = []
         for key, val in incoming_data.items():
-            reg_meta = DATA_REGISTRY.get(key, {"label": key, "icon": "📦"})
+            reg_meta = registry.get(key, {"label": key, "icon": "📦"})
             count_str = ""
             if isinstance(val, list):
                 count_str = f"{len(val)}개 항목"
@@ -381,7 +324,7 @@ def pick_backup_file_and_get_summary():
                 "label": reg_meta.get("label", key),
                 "icon": reg_meta.get("icon", "📦"),
                 "count_str": count_str,
-                "exists_in_registry": key in DATA_REGISTRY
+                "exists_in_registry": key in registry
             })
 
         core.logger.log_info("Backup", f"백업 파일 로드 및 분석 완료 ({len(modules_summary)}개 모듈, {size_str}) -> {file_name}")
@@ -410,12 +353,13 @@ def _execute_restore_payload(incoming_data, selected_keys=None, mode="replace"):
     restored_keys = []
     errors = []
 
+    registry = _data_registry()
     conn = get_db_connection()
     try:
         for key in selected_keys:
-            if key not in incoming_data or key not in DATA_REGISTRY:
+            if key not in incoming_data or key not in registry:
                 continue
-            meta = DATA_REGISTRY[key]
+            meta = registry[key]
             new_data = incoming_data[key]
 
             try:
@@ -624,7 +568,7 @@ def _execute_restore_payload(incoming_data, selected_keys=None, mode="replace"):
     return restored_keys, errors
 
 
-@eel.expose
+@rpc.expose
 def restore_toolkit_from_file(file_path: str, selected_keys: list = None, mode: str = "replace"):
     """
     [Zero-Memory 백엔드 파일 직접 복원]
@@ -666,7 +610,7 @@ def restore_toolkit_from_file(file_path: str, selected_keys: list = None, mode: 
         return {"status": "error", "message": f"복원 실패: {str(e)}"}
 
 
-@eel.expose
+@rpc.expose
 def import_toolkit_data(import_payload, selected_keys=None, mode="replace"):
     """
     [기존 호환용 인메모리 / 텍스트 붙여넣기 복원]

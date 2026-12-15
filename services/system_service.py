@@ -13,9 +13,10 @@ import urllib.request
 import json
 import ctypes
 from ctypes import wintypes
-import eel
+from core import rpc
 from core.paths import APP_DIR, APP_VERSION
 import core.logger
+from core.single_instance import ENV_RESTARTING
 
 
 
@@ -137,7 +138,7 @@ def _get_hardware_info():
     return hw_info
 
 
-@eel.expose
+@rpc.expose
 def get_system_info():
     """현재 시스템 사양, 하드웨어(CPU/RAM/GPU/Storage) 및 로컬/공인 IP 조회"""
     try:
@@ -173,7 +174,7 @@ def get_system_info():
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def get_current_timestamp():
     """현재 날짜 및 시간 반환"""
     now = datetime.datetime.now()
@@ -187,7 +188,7 @@ def get_current_timestamp():
     }
 
 
-@eel.expose
+@rpc.expose
 def check_network_ping(host="8.8.8.8"):
     """네트워크 Ping 테스트"""
     try:
@@ -229,7 +230,7 @@ _last_idle_time = 0
 _last_kernel_time = 0
 _last_user_time = 0
 
-@eel.expose
+@rpc.expose
 def get_system_metrics():
     """실시간 CPU 및 RAM 사용률 조회 (ctypes 기반 초경량 논블로킹)"""
     global _last_idle_time, _last_kernel_time, _last_user_time
@@ -274,7 +275,50 @@ def get_system_metrics():
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
+def get_modules():
+    """기능 모듈 목록: 프론트엔드 모듈 로더와 기능 관리 화면이 쓴다 (매니페스트, 현재 상태, 재시작 필요 여부)"""
+    try:
+        import core.modules as module_loader
+        registry = module_loader.load_modules()
+        return {
+            "status": "success",
+            "data": registry.describe(),
+            "warnings": list(registry.warnings),
+            "pending_restart": registry.pending_restart(),
+        }
+    except Exception as e:
+        return {"status": "error", "message": str(e), "data": []}
+
+
+@rpc.expose
+def save_module_settings(changes):
+    """기능 모듈 켜기/끄기 변경을 app_settings.json 에 저장한다. 변경은 앱을 재시작해야 적용된다.
+
+    changes: {모듈 id: true/false}. 의존성 연쇄를 반영해 저장하고 함께 바뀐 모듈을 알려 준다.
+    """
+    import core.modules as module_loader
+    from services import settings_service
+    try:
+        registry = module_loader.load_modules()
+        plan = module_loader.plan_overrides(registry.specs, module_loader.read_enabled_overrides(), changes)
+        if not settings_service.save_settings_to_file({module_loader.SETTINGS_KEY: plan["overrides"]}):
+            return {"status": "error", "message": "설정 파일을 저장하지 못했습니다."}
+        core.logger.log_info("Modules", f"기능 모듈 설정 저장: {plan['overrides']}")
+        return {
+            "status": "success",
+            "auto_enabled": plan["auto_enabled"],
+            "auto_disabled": plan["auto_disabled"],
+            "pending_restart": registry.pending_restart(plan["overrides"]),
+            "data": registry.describe(),
+        }
+    except module_loader.ModuleSettingsError as e:
+        return {"status": "error", "code": "invalid_module_settings", "message": str(e)}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+@rpc.expose
 def open_main_window():
     """트레이 관리자를 통해 메인 애플리케이션 창 열기/활성화"""
     try:
@@ -288,7 +332,7 @@ def open_main_window():
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def shutdown_app():
     """
     백엔드 서버 및 시스템 트레이 프로세스 완전 종료
@@ -309,7 +353,7 @@ def shutdown_app():
     return {"status": "success", "message": "애플리케이션과 백엔드 서버를 완전히 종료합니다."}
 
 
-@eel.expose
+@rpc.expose
 def restart_app():
     """
     백엔드 서버 및 애플리케이션 즉시 재시작 (파이썬 코드 변경 사항 실시간 반영)
@@ -327,9 +371,14 @@ def restart_app():
                 entry_script = os.path.abspath(sys.argv[0]) if sys.argv and sys.argv[0] else os.path.join(APP_DIR, "main.py")
                 cmd = [sys.executable, entry_script] + sys.argv[1:]
 
+            # 새 프로세스는 이전 프로세스가 세마포어를 해제할 때까지 기다린 뒤 기동한다 (main.py 참고).
+            # 종료 요청보다 먼저 spawn 하는 이유: 이 스레드는 데몬이라 프로세스 종료와 함께 사라진다.
+            restart_env = dict(os.environ)
+            restart_env[ENV_RESTARTING] = "1"
             subprocess.Popen(
                 cmd,
                 cwd=APP_DIR,
+                env=restart_env,
                 creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
             )
             core.logger.log_event("info", "system", "신규 백엔드 프로세스 구동 완료")

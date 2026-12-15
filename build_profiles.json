@@ -1,0 +1,15 @@
+{
+  "keep_packages": ["numpy"],
+  "profiles": {
+    "full": {
+      "description": "모든 모듈을 포함한다 (기본값).",
+      "exclude_modules": [],
+      "exclude_data": []
+    },
+    "lite": {
+      "description": "용량이 큰 AI/음성/OCR 모듈을 뺀 경량 빌드. 이 모듈에 의존하는 모듈도 함께 빠진다.",
+      "exclude_modules": ["ai_search", "whisper", "ocr"],
+      "exclude_data": ["models"]
+    }
+  }
+}

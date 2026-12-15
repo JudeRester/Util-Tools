@@ -12,11 +12,56 @@ function escapeHtml(str) {
     }[m]));
 }
 
+function escapeHtmlAttr(str) {
+    if (!str) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;');
+}
+
 function escapeJsString(str) {
     if (!str) return '';
     return String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 }
 
+
+// ==========================================
+// 모달 Esc 닫기
+// ==========================================
+// 확인/입력 대화상자(#app-dialog-modal)는 자체 키 핸들러가 Esc 를 처리한다(처리하면 preventDefault 하고 .show 를 지운다).
+// 진행 모달은 사용자가 닫을 수 없는 작업 표시이므로 제외한다.
+const ESC_EXCLUDED_MODAL_IDS = new Set(['app-dialog-modal', 'eml-progress-modal']);
+
+function getOpenModalOverlays() {
+    return Array.from(document.querySelectorAll('.modal-overlay')).filter(el => {
+        if (ESC_EXCLUDED_MODAL_IDS.has(el.id)) return false;
+        const style = window.getComputedStyle(el);
+        return style.display !== 'none' && style.visibility !== 'hidden';
+    });
+}
+
+function closeTopmostModalOnEscape(e) {
+    if (e && e.defaultPrevented) return false;
+    const dialog = document.getElementById('app-dialog-modal');
+    if (dialog && dialog.classList.contains('show')) return false;
+    const progress = document.getElementById('eml-progress-modal');
+    if (progress && window.getComputedStyle(progress).display !== 'none') return false;
+
+    const open = getOpenModalOverlays();
+    if (!open.length) return false;
+    // z-index 가 가장 높은 것, 같으면 DOM 에서 나중에 오는 것이 최상단이다.
+    let top = open[0];
+    let topZ = parseInt(window.getComputedStyle(top).zIndex, 10) || 0;
+    open.forEach(el => {
+        const z = parseInt(window.getComputedStyle(el).zIndex, 10) || 0;
+        if (z >= topZ) { top = el; topZ = z; }
+    });
+    const closeBtn = top.querySelector('.modal-close-btn') || top.querySelector('[data-modal-close]');
+    if (!closeBtn) return false;
+    if (e) e.preventDefault();
+    closeBtn.click();
+    return true;
+}
 
 // ==========================================
 // 2. 반응형 모바일 햄버거 & 탭 드롭다운 제어
@@ -246,6 +291,12 @@ function switchTab(targetTab) {
     if (!targetTab) return;
     if (targetTab === 'files') targetTab = 'launch';
 
+    // 비활성화되었거나 매니페스트에 없는 모듈의 탭은 열지 않는다
+    if (window.AppModules && !AppModules.isTabEnabled(targetTab)) {
+        console.warn('사용할 수 없는 탭입니다:', targetTab);
+        return;
+    }
+
     // 이전 탭에서 벗어날 때 무거운 리소스 정리 및 GC 실행
     if (currentActiveTab && currentActiveTab !== targetTab) {
         teardownTab(currentActiveTab);
@@ -256,7 +307,6 @@ function switchTab(targetTab) {
     const workspaceBtn = document.getElementById('workspace-tab-btn');
     const viewerBtn = document.getElementById('viewer-diagram-tab-btn');
     const dropdownItems = document.querySelectorAll('.tab-dropdown-item');
-    const tabPanes = document.querySelectorAll('.tab-pane');
     const mobileActiveText = document.getElementById('mobile-active-tab-text');
 
     // 1) 버튼 활성화 상태 변경
@@ -271,29 +321,15 @@ function switchTab(targetTab) {
     const viewerIconEl = document.getElementById('viewer-diagram-icon');
     const viewerLabelEl = document.getElementById('viewer-diagram-label');
 
-    const WORKSPACE_TABS = {
-        redmine: { icon: '🦊', label: 'Redmine' },
-        calendar: { icon: '📅', label: '달력 & 일정' },
-        emails: { icon: '📧', label: '이메일 아카이브' }
-    };
+    // 탭이 속한 그룹과 표시 이름은 모듈 매니페스트(AppModules)에서 온다
+    const tabMeta = window.AppModules ? AppModules.tabInfo(targetTab) : null;
+    const tabGroup = tabMeta ? tabMeta.group : null;
 
-    const VIEWER_TABS = {
-        csv: { icon: '📋', label: 'CSV 뷰어' },
-        markdown: { icon: '📝', label: 'Markdown 뷰어' },
-        mermaid: { icon: '📊', label: '다이어그램' },
-        slicer: { icon: '✂️', label: '이미지 슬라이서' },
-        whisper: { icon: '🎙️', label: '음성 전사' },
-        ocr: { icon: '📷', label: 'OCR 텍스트 추출' },
-        diff: { icon: '🔀', label: '텍스트 Diff 비교' },
-        qr: { icon: '📱', label: 'QR 코드 도구' }
-    };
-
-    if (WORKSPACE_TABS[targetTab]) {
+    if (tabGroup === 'workspace') {
         if (workspaceBtn) workspaceBtn.classList.add('active');
         if (viewerBtn) viewerBtn.classList.remove('active');
-        const info = WORKSPACE_TABS[targetTab];
-        activeIcon = info.icon;
-        activeLabel = info.label;
+        activeIcon = tabMeta.icon;
+        activeLabel = tabMeta.label;
         if (workspaceIconEl) workspaceIconEl.textContent = activeIcon;
         if (workspaceLabelEl) workspaceLabelEl.textContent = activeLabel;
 
@@ -303,12 +339,11 @@ function switchTab(targetTab) {
         // 뷰어 버튼 라벨 초기화
         if (viewerIconEl) viewerIconEl.textContent = '📊';
         if (viewerLabelEl) viewerLabelEl.textContent = '뷰어 / 다이어그램';
-    } else if (VIEWER_TABS[targetTab]) {
+    } else if (tabGroup === 'viewer') {
         if (workspaceBtn) workspaceBtn.classList.remove('active');
         if (viewerBtn) viewerBtn.classList.add('active');
-        const info = VIEWER_TABS[targetTab];
-        activeIcon = info.icon;
-        activeLabel = info.label;
+        activeIcon = tabMeta.icon;
+        activeLabel = tabMeta.label;
         if (viewerIconEl) viewerIconEl.textContent = activeIcon;
         if (viewerLabelEl) viewerLabelEl.textContent = activeLabel;
 
@@ -342,16 +377,33 @@ function switchTab(targetTab) {
         mobileActiveText.innerHTML = `<span class="tab-icon">${activeIcon}</span> <span class="active-tab-name">${escapeHtml(activeLabel)}</span>`;
     }
 
-    // 3) 탭 콘텐츠 표시 전환
-    tabPanes.forEach(pane => {
-        pane.classList.remove('active');
-        if (pane.id === `tab-${targetTab}`) {
-            pane.classList.add('active');
+    // 3) 탭 콘텐츠 표시 전환, 4) 온디맨드 지연 로딩(해당 탭을 처음 열 때만 초기화), 7) 다이어그램 뷰포트 맞춤
+    const activatePane = () => {
+        if (currentActiveTab !== targetTab) return;  // 지연 로드 중 다른 탭으로 이동했다면 건너뛴다
+        document.querySelectorAll('.tab-pane').forEach(pane => {
+            pane.classList.remove('active');
+            if (pane.id === `tab-${targetTab}`) {
+                pane.classList.add('active');
+            }
+        });
+        initTabOnDemand(targetTab);
+        if (targetTab === 'mermaid' && typeof fitMermaidToViewport === 'function') {
+            setTimeout(() => fitMermaidToViewport(), 50);
         }
-    });
+    };
 
-    // 4) 온디맨드 지연 로딩 수행 (해당 탭을 처음 열 때만 초기화)
-    initTabOnDemand(targetTab);
+    if (tabMeta && tabMeta.lazy && !document.getElementById(`tab-${targetTab}`)) {
+        // 패널과 스크립트를 처음 불러오는 모듈: 이전 패널은 즉시 숨기고 로드가 끝나면 표시한다
+        document.querySelectorAll('.tab-pane').forEach(pane => pane.classList.remove('active'));
+        AppModules.ensureLoaded(tabMeta.id).then(activatePane).catch(err => {
+            console.error(`모듈 '${tabMeta.id}' 를 불러오지 못했습니다:`, err);
+            if (typeof showToast === 'function') {
+                showToast('탭을 불러오지 못했습니다', String(err && err.message ? err.message : err), '⚠️', 4000);
+            }
+        });
+    } else {
+        activatePane();
+    }
 
     // 5) 백엔드 파일 및 로컬스토리지에 마지막 활성 탭 영구 저장
     saveAppSettingKey('active_tab_id', targetTab);
@@ -359,11 +411,6 @@ function switchTab(targetTab) {
     // 6) 모바일 드롭다운 및 탭 드롭다운 메뉴 자동 닫기
     closeMobileNav();
     closeViewerDiagramDropdown();
-
-    // 7) 다이어그램 탭 전환 시 뷰포트 맞춤 렌더링
-    if (targetTab === 'mermaid' && typeof fitMermaidToViewport === 'function') {
-        setTimeout(() => fitMermaidToViewport(), 50);
-    }
 }
 
 
@@ -373,6 +420,15 @@ function switchTab(targetTab) {
 document.addEventListener('DOMContentLoaded', async () => {
     // 백엔드 app_settings.json 영구 설정 로드
     await loadAppSettings();
+
+    // 기능 모듈 목록을 받아 탭 네비게이션을 생성한다 (탭 버튼 이벤트 바인딩보다 먼저 수행)
+    if (window.AppModules) {
+        try {
+            await AppModules.init();
+        } catch (e) {
+            console.error('모듈 초기화 실패:', e);
+        }
+    }
 
     // 탭 버튼 클릭 이벤트 바인딩
     const tabButtons = document.querySelectorAll('.tab-btn');
@@ -436,10 +492,17 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (typeof resetWhisperDragState === 'function') {
                 resetWhisperDragState();
             }
+            closeTopmostModalOnEscape(e);
         }
     });
 
     // 마지막으로 사용했던 탭 1개만 온디맨드 로드 (초기 램 500MB -> 40MB 대폭 감축)
-    const savedTab = appSettings.active_tab_id || localStorage.getItem('active_tab_id') || 'system';
+    let savedTab = appSettings.active_tab_id || localStorage.getItem('active_tab_id') || 'system';
+    if (savedTab === 'files') savedTab = 'launch';
+    // 저장된 탭이 비활성화된 모듈이면 첫 번째 활성 탭으로 대체한다
+    if (window.AppModules && !AppModules.isTabEnabled(savedTab)) {
+        savedTab = AppModules.firstEnabledTab() || 'system';
+    }
     switchTab(savedTab);
+    window.__appReady = true;
 });

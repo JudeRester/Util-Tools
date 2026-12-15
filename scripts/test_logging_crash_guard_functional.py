@@ -28,6 +28,8 @@ ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT_DIR not in sys.path:
     sys.path.insert(0, ROOT_DIR)
 
+import env_isolation  # core/services 임포트보다 먼저 호출: 실제 data/app.db 보호
+env_isolation.bootstrap()
 import core.logger as logger
 from services.whisper_service import WhisperWorker, WindowProgressTracker
 from services.db_service import init_db, get_db_connection

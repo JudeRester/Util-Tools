@@ -1,0 +1,29 @@
+{
+  "id": "stock",
+  "label": "주식 & 환율",
+  "icon": "📈",
+  "description": "엣지 위젯의 주식/환율 시세.",
+  "group": null,
+  "core": false,
+  "default_enabled": true,
+  "order": 900,
+  "depends": [],
+  "optional_depends": [],
+  "backend": {
+    "services": [
+      "services.stock_service"
+    ]
+  },
+  "frontend": {
+    "tab": null,
+    "scripts": [],
+    "panel": null,
+    "modals": null,
+    "events": []
+  },
+  "widget_tab": "stock",
+  "packages": [
+    "websocket"
+  ],
+  "backup": []
+}

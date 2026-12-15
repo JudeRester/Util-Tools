@@ -28,6 +28,8 @@ if sys.platform == "win32":
         pass
 
 from bottle import request, response, FileUpload
+import env_isolation  # core/services 임포트보다 먼저 호출: 실제 data/app.db 보호
+env_isolation.bootstrap()
 from core.paths import AUDIO_DIR
 from services.whisper_service import (
     handle_audio_upload,

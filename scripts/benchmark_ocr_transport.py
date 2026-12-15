@@ -42,6 +42,8 @@ if sys.platform == "win32":
         pass
 
 import eel
+import env_isolation  # core/services 임포트보다 먼저 호출: 실제 data/app.db 보호
+env_isolation.bootstrap()
 from services.ocr_service import (
     _source_registry,
     _execute_ocr_pipeline,

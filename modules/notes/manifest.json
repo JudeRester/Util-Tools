@@ -1,0 +1,41 @@
+{
+  "id": "notes",
+  "label": "빠른 메모",
+  "icon": "📝",
+  "description": "카테고리별 메모.",
+  "group": "main",
+  "core": false,
+  "default_enabled": true,
+  "order": 140,
+  "depends": [],
+  "optional_depends": [],
+  "backend": {
+    "services": [
+      "services.notes_service"
+    ]
+  },
+  "frontend": {
+    "tab": "notes",
+    "scripts": [
+      "notes.js"
+    ],
+    "panel": "modules/notes/panel.html",
+    "modals": "modules/notes/modals.html",
+    "events": [],
+    "nav": {
+      "label": "빠른 메모"
+    }
+  },
+  "widget_tab": "memo",
+  "packages": [],
+  "backup": [
+    {
+      "key": "notes",
+      "order": 40,
+      "label": "빠른 메모",
+      "icon": "📝",
+      "type": "sqlite",
+      "table": "notes"
+    }
+  ]
+}

@@ -67,6 +67,128 @@ stateDiagram-v2
 - **백로그 관리**:
   - 상세한 4단계 무회귀 전환 로드맵 및 DoD는 [GitHub Issue #1](https://github.com/JudeRester/Util-Tools/issues/1)에 공식 백로그로 등록 및 관리 중.
 
+### 1-6. 프론트엔드 통신 이음새 (`core/rpc.py`, `core/rpc_eel.py`)
+- **목적**: 서비스 모듈이 `eel`을 직접 임포트하지 않고 `core.rpc` API만 사용하도록 하여, 전송 계층(현재 Eel, 이후 WebView2)을 어댑터 교체로 바꿀 수 있게 한다. `import eel`은 [`core/rpc_eel.py`](../core/rpc_eel.py)에만 둔다.
+- **API**:
+
+| API | 역할 | 기존 코드 |
+|---|---|---|
+| `@rpc.expose` / `@rpc.expose("alias")` | JS에서 호출하는 Python 함수 공개 | `@eel.expose` |
+| `rpc.emit(name, *args)` | Python -> JS 푸시. 반환값 `True`는 연결된 클라이언트에 전송을 요청했다는 의미 | `eel.on_x(...)()` |
+| `rpc.sleep(seconds)` | 이벤트 루프에 양보하는 sleep | `eel.sleep` |
+| `@rpc.http_route(path, method=...)` | 바이너리 스트리밍/업로드용 HTTP 라우트 | `@eel.btl.route` |
+| `rpc.http_error`, `rpc.static_file` | 라우트 응답 헬퍼 | `eel.btl.HTTPError`, `eel.btl.static_file` |
+| `rpc.init`, `rpc.start`, `rpc.show` | 서버 기동과 창 표시 (브라우저 대체 순서 chrome -> edge -> default는 Eel 어댑터가 처리) | `eel.init`, `eel.start`, `eel.show` |
+
+- **`rpc.emit`의 동작**:
+  - 호출 스레드를 JS 응답 대기로 붙잡지 않는다. Eel에서 `eel.on_x(...)()`처럼 반환 함수를 호출하면 연결된 창이 없을 때 최대 10초(`_js_result_timeout`) 동안 블로킹된다. 창을 닫고 트레이에 상주하는 동안 IMAP 폴링이나 로그 전송이 이 경로를 지나므로 어댑터는 반환 함수를 호출하지 않는다.
+  - 연결된 클라이언트가 있을 때만 응답 소비용 콜백을 등록하고, 없을 때는 아무 상태도 남기지 않는다. (JS 응답이 Eel 내부 딕셔너리에 누적되지 않도록 하기 위함)
+  - 핸들러가 없거나 전송에 실패하면 예외 없이 `False`를 반환한다.
+  - JS가 푸시를 처리했는지는 확인하지 않는다. 처리 결과가 필요한 경우에는 JS에서 Python 함수를 호출하는 방향으로 설계한다.
+- **RPC 계약 검증**:
+  - `python scripts/rpc_contract.py --check`: Python 공개 함수, 푸시, JS 참조, JS 수신 핸들러를 정적으로 수집해 `tests/rpc_contract_snapshot.json`과 비교한다. RPC 표면을 의도적으로 바꾼 경우 `--update-snapshot`으로 기준선을 갱신한다.
+  - `python -m unittest tests.test_rpc_contract tests.test_rpc_seam`: 수집기와 이음새 단위 테스트.
+  - `python scripts/test_rpc_seam_functional.py`: 브라우저 없이 Eel 서버를 띄워 HTTP 라우트, WebSocket RPC, 백그라운드 스레드 푸시, 클라이언트 종료 후 `emit`의 비블로킹 동작을 검증한다.
+
+### 1-7. 서비스 수명 주기 (`core/lifecycle.py`, `core/lazy.py`)
+- **규칙**: `services/*.py`는 임포트만으로 스레드를 띄우거나 DB/디렉토리를 만들지 않는다. 그런 작업은 모듈의 `init()`에서 수행하고 종료 시 `shutdown()`으로 정리한다. `init()`은 멱등이어야 하고 `shutdown()`은 블로킹하지 않는다.
+
+| 모듈 | `init()` | `shutdown()` |
+|---|---|---|
+| `db_service` | `init_db()`: 스키마 생성, 1회성 JSON 마이그레이션, 중단된 전사 작업을 `FAILED/INTERRUPTED`로 변경 | 없음 |
+| `whisper_service` | 데이터/모델/오디오 디렉토리 생성, 전사 워커 스레드(`WhisperWorker`) 기동 | 워커 종료 신호 |
+| `ocr_service` | OCR 데이터/썸네일 디렉토리 생성 | 없음 |
+| `calendar_service` | 캘린더 알림 감시 데몬 기동 | 데몬 정지 |
+| `imap_service` | IMAP 폴링 데몬 기동 | 데몬 정지 (30초 대기 중이어도 즉시 종료) |
+| `stock_service` | 없음 (`init_stock_service(edge_manager)`는 `main()`이 별도로 호출) | 시세 스트리밍 종료 |
+
+- **호출 시점**: `main.main()`이 단일 인스턴스 검사를 통과한 뒤 `core.lifecycle.init_services()`를 호출한다. `app_cleanup()`은 가장 먼저 `shutdown_services()`(init의 역순)를 호출하고 그다음 WAL 체크포인트를 수행한다. 순서는 `LIFECYCLE_MODULES`에 있다.
+- **배경**: 이전에는 임포트 시점에 `init_db()`와 데몬 기동이 실행되어, 두 번째 실행이 단일 인스턴스 검사 전에 `init_db()`를 실행했다. `init_db()`에는 `PENDING/TRANSCRIBING/DIARIZING/ALIGNING` 상태의 전사 작업을 `FAILED`로 바꾸는 쿼리가 있으므로, 이미 실행 중인 앱의 진행 중 작업이 중단 처리될 수 있었다.
+- **DB 지연 초기화**: `get_db_connection()`은 `init_db()`가 아직 실행되지 않았다면 첫 사용 시점에 실행한다. `init()` 호출 순서에 의존하지 않고, 스크립트와 테스트가 `init()` 없이 서비스 함수를 호출해도 테이블이 준비된다.
+- **지연 임포트 (`core/lazy.py`)**: 무거운 패키지(`whisper_service`의 `av`, `ctranslate2`, `faster_whisper`, `sherpa_onnx`, `ocr_service`의 `winocr`, `winrt`)는 `LazyImport` 프록시로 두고 처음 사용할 때 불러온다. 모듈 전역 이름은 그대로라서 사용처 코드와 `mock.patch("services.whisper_service.WhisperModel")` 경로는 변하지 않는다.
+  - 원래 임포트 순서를 유지한 채 한 번에 불러온다(네이티브 DLL 로딩 순서에 민감한 패키지).
+  - 로더 함수 본문에 실제 `import` 문을 둔다. 문자열 기반 `importlib.import_module`은 PyInstaller 정적 분석에 잡히지 않아 배포 빌드에서 패키지가 빠진다.
+  - 밑줄(`_`)로 시작하는 이름은 대상으로 전달하지 않는다. `mock.patch`/`inspect`의 탐색 접근이 무거운 임포트를 일으키는 것을 막는다.
+  - 키워드 인자가 없으면 `target(*args)`로만 호출한다. 빈 `**kwargs`를 전달하면 WinRT 프로젝션의 `Language("en-US")`가 `keyword arguments not supported`로 실패한다.
+  - `scripts/verify_integrity.py` 2단계가 `core.lazy.resolve_all()`로 의존 패키지를 실제로 불러와 설치 상태를 점검하고, 임포트만으로 스레드나 DB 파일이 생기면 실패한다.
+
+### 1-8. 테스트와 검증 스크립트의 데이터 격리 (`scripts/env_isolation.py`)
+- **목적**: 테스트가 사용자의 실제 `data/app.db`, `app_settings.json`, `emails/` 등에 읽거나 쓰지 않게 한다. 앱이 실행 중일 때 같은 DB를 대상으로 서비스를 임포트하면 앞서 설명한 `init_db()`의 작업 상태 변경과 데몬 동작이 실제 데이터에 영향을 줄 수 있다.
+- **사용법**: `core` 또는 `services`를 임포트하기 전에 호출한다. `tests/*.py`, `scripts/test_*.py`, `scripts/benchmark_*.py`, `scripts/verify_integrity.py`가 이미 포함한다.
+
+```python
+import env_isolation   # scripts/ 안에서는 그대로, tests/ 에서는 sys.path 에 scripts/ 를 추가한 뒤
+env_isolation.bootstrap()
+```
+
+- **동작**:
+  - 임시 디렉토리를 만들어 `UTILTOOLS_APP_DIR`로 지정한다. `core.paths.APP_DIR`이 이 경로가 되어 `DATA_DIR`, `DB_PATH`, `EMAILS_DIR`, `app_settings.json`, `calendar_config.json`이 모두 이 아래로 이동한다. `web/`, `templates/`, `models/`는 읽기 전용이라 그대로 사용한다.
+  - `UTILTOOLS_TEST_MODE=1`을 지정한다. `core.paths`는 이 모드에서 재지정이 없거나 임시 디렉토리 밖이면 예외를 던진다.
+  - `sqlite3.connect`를 감싸 프로젝트의 실제 `data/` 아래 DB를 여는 시도를 차단한다.
+  - `core.paths`가 이미 실제 경로로 임포트된 상태라면 `bootstrap()`이 예외를 던진다.
+  - 프로세스 종료 시 임시 디렉토리를 삭제한다. 자식 프로세스는 환경 변수를 상속해 같은 디렉토리를 재사용하며 삭제하지 않는다.
+- **제약**: 임시 `APP_DIR`에는 Whisper 모델 같은 대용량 파일이 없다. 모델이 필요한 테스트는 `WhisperModel` 등을 모킹해야 한다.
+
+### 1-9. 파일/폴더 선택 대화상자 (`core/dialogs.py`)
+- 서비스는 `tkinter`를 직접 임포트하지 않고 `core.dialogs`만 사용한다. `tkinter` 임포트는 `core/dialogs.py`의 백엔드 메서드 안에만 있다.
+- API는 tkinter `filedialog`와 같은 인자를 쓴다. 취소하면 빈 문자열(`open_files`는 빈 튜플)을 반환한다.
+
+| 함수 | 대체한 호출 |
+|---|---|
+| `open_file(title, filetypes, initialdir)` | `askopenfilename` |
+| `open_files(title, filetypes, initialdir)` | `askopenfilenames` |
+| `save_file(title, initialfile, defaultextension, filetypes, initialdir)` | `asksaveasfilename` |
+| `pick_folder(title, initialdir)` | `askdirectory` |
+
+- 적용 범위는 10개 서비스(`backup`, `csv`, `dialog`, `diff`, `email`, `image`, `markdown`, `mock_data`, `ocr`, `qr`)의 23곳이다.
+- 백엔드는 `dialogs.set_backend()`로 교체한다. 현재는 호출한 스레드에서 숨김 최상위 `Tk` 루트를 만들고 항상 파괴하는 `TkinterBackend`만 있다. WebView2 전환(Task 17)에서 PoC 결과에 따라 다른 백엔드를 추가한다.
+
+### 1-10. 기능 모듈 매니페스트와 로더 (`modules/*/manifest.json`, `core/modules.py`)
+- **구조**: 각 기능은 `modules/<id>/manifest.json`으로 자신을 기술한다. 로더(`core.modules.load_modules()`)가 매니페스트와 `app_settings.json`의 `"modules"` 맵을 읽어 활성 모듈을 결정하고, 의존성 순서대로 백엔드 서비스를 임포트한다. `main.py`의 정적 `import services.*` 24줄은 로더 호출로 대체되었다.
+- **분류**: 코어 5개(`database`, `settings`, `dialogs`, `system`, `backup`)는 항상 로드되고 비활성화할 수 없다. 기능 모듈 17개는 설정으로 끌 수 있다.
+
+| 그룹 | 모듈 |
+|---|---|
+| 주 탭 | `launch`, `generator`(데이터 생성과 Mock Data Studio), `jsrunner`(백엔드 없음), `notes` |
+| 워크스페이스 | `redmine`, `calendar`, `emails`, `ai_search` |
+| 뷰어 | `csv`, `markdown`, `mermaid`, `slicer`, `whisper`, `ocr`, `diff`, `qr` |
+| 위젯 | `stock` |
+
+- **설정 예**: `app_settings.json`에 `{"modules": {"whisper": false, "ocr": false}}`를 두면 두 모듈의 서비스와 해당 패키지(`av`, `ctranslate2`, `winocr` 등)가 로드되지 않는다. 항목이 없으면 매니페스트의 `default_enabled`(기본 true)를 따른다. 변경은 재시작 후 적용된다.
+- **의존성**: `depends`의 모듈이 비활성이면 그 모듈에 의존하는 모듈도 비활성이 된다(예: `emails`를 끄면 `ai_search`도 꺼진다). `optional_depends`는 로드 순서와 활성 여부에 영향을 주지 않는다. 순환이나 알 수 없는 의존 모듈은 오류다.
+- **오류 처리**: 코어 모듈의 매니페스트 오류나 임포트 실패는 앱을 시작하지 않는다. 기능 모듈은 오류를 기록하고 건너뛰며, 그 모듈에 의존하는 모듈도 건너뛴다. 임포트 실패(예: `winrt` 미설치)가 앱 전체를 막지 않는다.
+- **비활성 모듈의 RPC**: 서비스를 임포트하지 않고 AST로 `@rpc.expose` 함수 이름을 읽어, `{"status": "error", "success": false, "code": "module_disabled", "module": "<id>"}`를 반환하는 스텁으로 등록한다. 프론트엔드의 호출이 JS `TypeError`가 아니라 오류 응답을 받는다.
+- **초기화/종료 순서**: `core.lifecycle`의 `init_services()`/`shutdown_services()`가 로더가 로드한 서비스 순서를 쓴다(코어 먼저, 의존성 순서, 같은 순위는 `order`와 id 순). 종료는 역순이다.
+- **`describe()`**: 로드 결과를 `{id, label, state(enabled/disabled/failed), reason, depends, dependents, ...}`로 반환한다. 프론트 모듈 로더와 기능 관리 화면이 사용할 예정이다.
+- **백업 대상**: 각 매니페스트의 `backup` 항목(`key`, `label`, `icon`, `type`(`sqlite`/`json`), `table` 또는 `filename`, `order`)이 `services/backup_service.py`의 백업 대상 레지스트리(`DATA_REGISTRY`)가 된다. 활성 모듈의 항목만 포함하므로 비활성 모듈의 키는 내보내기 목록과 복원 대상에서 빠지고, 백업 파일을 불러올 때 `exists_in_registry: false`로 표시된다. 비활성 모듈의 데이터는 삭제하지 않는다. 복원용 `INSERT` 쿼리는 테이블 스키마와 함께 중앙(`backup_service`/`db_service`)에 남아 있다.
+- **배포**: `modules/`는 `UtilTools.spec`의 `datas`에 포함된다. 서비스 모듈은 문자열로 임포트되어 PyInstaller 정적 분석에 잡히지 않으므로 서비스 목록은 `hidden_imports`에 둔다.
+
+### 1-11. 프론트엔드 모듈 로더 (`web/js/module_loader.js`, `AppModules`)
+- **구성**: `web/index.html`은 코어 셸만 가진다. 상단 네비게이션 틀, `system` 탭, `backup`/`app-dialog` 모달, 콘솔과 토스트, 코어 스크립트 6개(`module_loader`, `console`, `drag_drop`, `system`, `backup`, `app`)다. 기능 모듈 15개의 패널은 `web/modules/<id>/panel.html`, 모달은 `web/modules/<id>/modals.html`로 분리되어 있다.
+- **탭 네비게이션 생성**: 부팅 시 `eel.get_modules()`로 모듈 상태를 받아 주 탭 버튼, 업무/뷰어 드롭다운, 헤더 버튼(AI 검색)을 만든다. 비활성 모듈은 표시하지 않고, 항목이 없는 드롭다운 그룹은 렌더링하지 않는다. 표시 문구(`label`, `tooltip`, `title`, `desc`, `trigger_label`, `header_button`)는 매니페스트의 `frontend.nav`에 있다. 생성 결과는 이전 정적 마크업과 구조가 같다(`tests/fixtures/nav_baseline.html`로 검증, HTML 주석은 비교에서 제외).
+- **지연 로드**: `frontend.panel`/`frontend.modals`가 있는 모듈은 탭을 처음 열 때 패널과 모달 조각을 마운트하고 스크립트를 불러온다. 한 번 불러온 뒤에는 다시 요청하지 않는다. 시작 시 요청되는 스크립트는 코어 6개와 eager 모듈뿐이다.
+  - 스크립트는 한 번에 하나씩 순서대로 실행한다. `frontend.scripts`의 항목은 `web/js/` 아래 파일 이름이며 `blob:`/`http(s):`/`/`로 시작하면 그대로 쓴다.
+  - 로드에 실패하면 토스트로 알리고, 다음 시도에서 다시 불러온다. 로드 중 다른 탭으로 이동해도 늦게 끝난 로드가 활성 탭을 바꾸지 않는다.
+  - `frontend.eager: true`인 모듈은 부팅 시 로드한다. 탭이 없고 전역 단축키를 등록하는 `ai_search`(Ctrl+K)가 해당한다.
+- **늦은 `DOMContentLoaded`**: 브라우저는 이미 DOM이 준비된 뒤 등록된 `DOMContentLoaded` 리스너를 호출하지 않는다. 로더는 지연 스크립트가 로드되는 동안 등록된 리스너를 모아 로드 직후 실행한다. 기존 스크립트를 수정하지 않고 지연 로드할 수 있다.
+- **푸시 이벤트**: 매니페스트의 `frontend.events`에 있는 이벤트는 코어가 먼저 수신한다. 핸들러가 없으면 버퍼에 쌓고(최대 200건, 넘으면 오래된 것부터 버림) 모듈을 불러온 뒤 핸들러가 등록되면 순서대로 재생한다. 이벤트로 모듈을 불러와도 활성 탭은 바뀌지 않는다. 예: 캘린더 탭을 열기 전에 도착한 일정 알림도 토스트로 표시된다.
+  - `eel.js`는 `이름 in eel._exposed_functions`가 거짓이면 호출을 응답 없이 버린다. 트레이 상주 중 쌓인 푸시는 창이 처음 연결될 때 바로 재전송되므로, 모듈 목록을 받기 전에 도착하면 유실된다. 로더는 `eel._exposed_functions`를 Proxy로 감싸 핸들러가 없는 이름의 호출을 버퍼링하고, `eel.expose`로 핸들러가 등록되면 재생한다. 이 설치는 `module_loader.js`가 로드되는 즉시 이뤄진다.
+  - Eel은 `eel.init()` 때 JS 소스에서 `eel.expose(` 호출 패턴을 정적으로 스캔해 Python 쪽 함수 이름을 만든다. 로더는 `eel['expose']` 표기로만 참조해서 스캔 대상에 잘못된 이름을 만들지 않는다.
+- **모달 루트**: 지연 로드 모듈의 모달은 `.tab-pane` 안이 아니라 `#module-modals`에 마운트한다. 탭을 전환해도 모달이 가려지지 않는다.
+- **비활성 탭**: `switchTab()`은 비활성/미등록 탭을 무시하고, 저장된 활성 탭이 비활성 모듈이면 첫 활성 탭으로 대체한다. 비활성 모듈의 RPC는 `module_disabled` 오류 객체를 반환한다.
+- **공용 헬퍼**: 모듈들이 공유하는 `escapeHtml`, `escapeHtmlAttr`, `escapeJsString`은 `app.js`(셸)에 있다. 이전에는 `escapeHtmlAttr`가 `email_viewer.js`에만 정의되어 `generator`가 `emails` 모듈에 숨은 의존성을 갖고 있었다. 모듈 간 호출(예: `ocr` -> `createNoteWithContent`)은 모두 `typeof ... === 'function'` 가드 뒤에 있어 대상 모듈이 로드되지 않았거나 비활성이어도 건너뛴다.
+- **위젯**: `web/js/widget_modules.js`가 `widget.html`의 탭을 매니페스트의 `widget_tab`에 맞춘다. 비활성 모듈의 탭 버튼과 패널을 제거하고, 활성 탭이 제거되면 남은 첫 탭을 연다.
+- **검증**: `scripts/frontend_harness.py`가 격리된 Eel 서버와 헤드리스 Chrome(임시 프로파일)을 CDP로 제어한다. `python -m unittest tests.test_frontend_smoke tests.test_frontend_modules tests.test_frontend_widget`는 Chrome/Edge가 없으면 건너뛴다.
+
+### 1-12. 기능 관리 (`web/js/module_manager.js`, `save_module_settings`)
+- **위치**: `system` 탭의 "기능 관리" 버튼 → `#module-manager-modal`. 핵심 모듈은 스위치가 잠겨 있다.
+- **저장**: `eel.save_module_settings({id: bool})` 이 `app_settings.json` 의 `modules` 항목에 기본값과 다른 값만 저장한다(기본값으로 되돌리면 항목이 지워진다). 다른 설정 키는 보존된다.
+- **의존 관계**: 계산은 백엔드 `core.modules.plan_overrides` 가 한다. 끄면 전이적 의존자가 함께 꺼지고, 켜면 필요한 모듈이 함께 켜진다. 연쇄 변경이 있으면 UI 가 `showAppConfirm` 으로 먼저 확인한다.
+- **거부**: 알 수 없는 id, 불리언이 아닌 값, 핵심 모듈 끄기, 충돌하는 요청은 `invalid_module_settings` 로 거부하고 파일을 바꾸지 않는다.
+- **적용 시점**: 재시작 후 적용된다. 응답의 `pending_restart`(`required`, `will_enable`, `will_disable`, `enabled_after`)로 "재시작 필요" 배지와 "지금 재시작" 버튼을 표시한다.
+- **테스트**: `tests/test_module_settings.py`(백엔드), `tests/test_frontend_module_manager.py`(헤드리스 Chrome).
+- **모달 Esc 닫기**: `web/js/app.js` 의 전역 `Escape` 리스너가 열려 있는 `.modal-overlay` 중 최상단 1개(z-index가 높은 순, 같으면 DOM 에서 나중 것)의 `.modal-close-btn` 을 클릭한다. `#app-dialog-modal` 이 열려 있거나(자체 핸들러가 Esc 를 처리) `#eml-progress-modal` 이 열려 있으면 아무것도 닫지 않는다. 닫기 버튼이 없는 모달은 건드리지 않는다. 테스트: `tests/test_frontend_modal_escape.py`.
+
 ---
 
 ## 2. ⚡ 메모리 최적화 및 유휴 자원 자동 회수 엔진

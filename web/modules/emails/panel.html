@@ -1,0 +1,77 @@
+<!-- EML 이메일 아카이브 & 뷰어 탭 -->
+<section id="tab-emails" class="tab-pane">
+    <div class="email-viewer-container">
+        <!-- 상단 컨트롤 & 카테고리 필터 툴바 -->
+        <div class="pane-toolbar-header email-toolbar-header">
+            <div class="email-toolbar-left">
+                <button class="form-btn add-btn" onclick="importEmlFiles()" title="로컬 .eml / .msg 파일 불러오기">
+                    <span>📂</span> EML 파일 열기
+                </button>
+                <button class="form-btn select-file-btn" onclick="importEmlFolder()" title="폴더 내 모든 EML 파일 일괄 가져오기">
+                    <span>📁</span> 폴더 일괄 등록
+                </button>
+                <button class="form-btn select-file-btn" onclick="openImapSyncModal()" title="IMAP 메일 서버 연동 및 원본 다운로드 (단방향 보존 & AI 벡터 임베딩)">
+                    <span>📥</span> IMAP 연동
+                </button>
+                <button id="email-quick-sync-btn" class="form-btn select-file-btn" onclick="triggerQuickImapSync()" title="저장된 IMAP 계정에서 최신 메일 즉시 동기화">
+                    <span id="email-quick-sync-icon">🔄</span> <span id="email-quick-sync-text">실시간 동기화</span>
+                </button>
+                <button id="email-thread-toggle-btn" class="form-btn email-thread-toggle active" onclick="toggleThreadView()" title="대화별 묶어보기 (스레드 뷰) / 개별 메일 목록 전환">
+                    <span>💬</span> <span id="email-thread-toggle-text">대화별 묶기</span>
+                </button>
+                <button class="play-btn mini-tool-btn clear" onclick="clearAllEmailArchive()" title="이메일 목록 비우기">
+                    <span>🧹</span> 전체 비우기
+                </button>
+            </div>
+
+            <!-- 중앙 실시간 검색창 -->
+            <div class="email-toolbar-center">
+                <div class="gen-search-box email-search-box">
+                    <span class="gen-search-icon">🔍</span>
+                    <input type="text" id="email-search-input" class="gen-search-input" placeholder="이메일 검색 (제목, 보낸사람, 본문, 분류)..." oninput="onEmailSearchInput(this.value)" onkeydown="handleEmailSearchKeydown(event)">
+                    <button type="button" id="email-search-clear-btn" class="gen-search-clear-btn" onclick="clearEmailSearch()" style="display: none;">&times;</button>
+                </div>
+            </div>
+
+            <div class="email-toolbar-right">
+                <span class="email-stats-badge">
+                    <span>📧 총 </span><b id="email-total-count">0건</b>
+                </span>
+            </div>
+        </div>
+
+        <!-- 카테고리 칩 필터 바 -->
+        <div id="email-category-chips" class="gen-category-filter-bar email-category-filter-bar">
+            <!-- JavaScript로 동적 렌더링 -->
+        </div>
+
+        <!-- 스플릿 뷰 컨테이너 (좌측: 이메일 목록 | 리사이저 | 우측: 이메일 본문 리더) -->
+        <div id="email-split-container" class="email-split-container">
+            <!-- 드롭 오버레이 -->
+            <div id="email-drop-overlay" class="email-drop-overlay" style="display: none;">
+                <div class="drop-icon">📧</div>
+                <div class="drop-title">.eml 파일을 여기에 놓아주세요</div>
+                <div class="drop-desc">자동으로 본문 및 헤더가 파싱되어 아카이브에 등록됩니다.</div>
+            </div>
+
+            <!-- 좌측: 이메일 목록 패널 -->
+            <div id="email-list-panel" class="email-list-panel">
+                <div id="email-list-items" class="email-list-items">
+                    <!-- JavaScript로 동적 렌더링 -->
+                </div>
+            </div>
+
+            <!-- 중앙: 좌우 드래그블 리사이저 -->
+            <div id="email-resizer" class="calendar-v-resizer" title="좌우로 드래그하여 목록과 본문 크기 조절">
+                <div class="v-resizer-handle"></div>
+            </div>
+
+            <!-- 우측: 이메일 상세 리더 패널 -->
+            <div id="email-reader-panel" class="email-reader-panel">
+                <div id="email-detail-container" class="email-detail-container">
+                    <!-- JavaScript로 동적 렌더링 -->
+                </div>
+            </div>
+        </div>
+    </div>
+</section>

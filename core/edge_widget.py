@@ -10,6 +10,7 @@ core/edge_widget.py
 import json
 import logging
 import os
+import sys
 import threading
 import time
 from typing import Any, Dict, Optional, Tuple
@@ -21,6 +22,19 @@ from core.fullscreen_guard import FullscreenGuard, MonitorGeometry
 from core.paths import DATA_DIR, WIDGET_CONFIG_PATH
 
 logger = logging.getLogger("UtilTools.EdgeWidget")
+
+
+def _loaded_stock_service():
+    """stock 모듈이 활성이어서 이미 로드된 stock_service 를 반환한다. 비활성이면 None (임포트하지 않는다)."""
+    return sys.modules.get("services.stock_service")
+
+
+def _run_stock_hook(hook_name: str, thread_name: str) -> None:
+    """stock_service 가 로드된 경우에만 해당 함수를 백그라운드 스레드로 실행한다."""
+    stock = _loaded_stock_service()
+    hook = getattr(stock, hook_name, None) if stock is not None else None
+    if hook is not None:
+        threading.Thread(target=hook, name=thread_name, daemon=True).start()
 
 HANDLE_PRESETS = {
     "default": {"width": 30, "height": 102, "label": "기본 HUD (30×102)", "mode": "hud"},
@@ -216,8 +230,9 @@ class EdgeWidgetManager:
         self.window.events.moved += self._on_window_moved
 
         try:
-            import services.stock_service as stock_service
-            stock_service.set_widget_window(self.window)
+            stock_service = _loaded_stock_service()
+            if stock_service is not None:
+                stock_service.set_widget_window(self.window)
         except Exception:
             pass
 
@@ -292,8 +307,7 @@ class EdgeWidgetManager:
         self._notify_client_state(WidgetState.EXPANDED)
 
         try:
-            from services.stock_service import resume_streaming
-            threading.Thread(target=resume_streaming, name="StockResumeThread", daemon=True).start()
+            _run_stock_hook("resume_streaming", "StockResumeThread")
         except Exception:
             pass
 
@@ -322,8 +336,7 @@ class EdgeWidgetManager:
         self._notify_client_state(WidgetState.COLLAPSED)
 
         try:
-            from services.stock_service import pause_streaming
-            threading.Thread(target=pause_streaming, name="StockPauseThread", daemon=True).start()
+            _run_stock_hook("pause_streaming", "StockPauseThread")
         except Exception:
             pass
 
@@ -493,8 +506,7 @@ class EdgeWidgetManager:
 
         if was_expanded:
             try:
-                from services.stock_service import pause_streaming
-                threading.Thread(target=pause_streaming, name="StockPauseThread", daemon=True).start()
+                _run_stock_hook("pause_streaming", "StockPauseThread")
             except Exception:
                 pass
 
@@ -512,8 +524,9 @@ class EdgeWidgetManager:
     def destroy(self) -> None:
         """리소스 해제 및 감시자 중지."""
         try:
-            from services.stock_service import stop_streaming
-            stop_streaming()
+            stock_service = _loaded_stock_service()
+            if stock_service is not None:
+                stock_service.stop_streaming()
         except Exception:
             pass
         if self._settle_timer:

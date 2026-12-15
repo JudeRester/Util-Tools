@@ -11,9 +11,8 @@ import datetime
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
-import tkinter as tk
-from tkinter import filedialog
-import eel
+from core import rpc
+from core import dialogs
 
 # 한국 성씨 및 이름 데이터베이스
 LAST_NAMES = [
@@ -500,7 +499,7 @@ def build_excel_workbook(schema, rows, sheet_name="MockData"):
 # Eel Exposed API 함수들
 # ==========================================
 
-@eel.expose
+@rpc.expose
 def preview_mock_data(schema, count=10):
     """실시간 화면 미리보기용 모의 데이터 행 생성 (JSON 반환)"""
     try:
@@ -516,27 +515,22 @@ def preview_mock_data(schema, count=10):
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def save_mock_data_excel_dialog(schema, count=100, default_filename="mock_data.xlsx"):
     """Tkinter 파일 저장 대화상자를 열어 지정된 경로에 .xlsx 엑셀 파일 생성 및 저장"""
     try:
         count = int(count)
-        root = tk.Tk()
-        root.withdraw()
-        root.attributes('-topmost', True)
 
         now_str = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         if not default_filename.endswith(".xlsx"):
             default_filename = f"{default_filename}_{now_str}.xlsx"
 
-        file_path = filedialog.asksaveasfilename(
-            parent=root,
+        file_path = dialogs.save_file(
             title="모의 데이터 엑셀(.xlsx) 파일 저장",
             initialfile=default_filename,
             defaultextension=".xlsx",
             filetypes=[("Excel 통합 문서 (*.xlsx)", "*.xlsx"), ("모든 파일 (*.*)", "*.*")]
         )
-        root.destroy()
 
         if not file_path:
             return {"status": "cancelled"}
@@ -555,24 +549,19 @@ def save_mock_data_excel_dialog(schema, count=100, default_filename="mock_data.x
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def save_mock_data_csv_dialog(schema, count=100, default_filename="mock_data.csv"):
     """Tkinter 파일 저장 대화상자를 열어 CSV (UTF-8 with BOM) 저장"""
     try:
         import csv
         count = int(count)
-        root = tk.Tk()
-        root.withdraw()
-        root.attributes('-topmost', True)
 
-        file_path = filedialog.asksaveasfilename(
-            parent=root,
+        file_path = dialogs.save_file(
             title="모의 데이터 CSV 파일 저장",
             initialfile=default_filename,
             defaultextension=".csv",
             filetypes=[("CSV (쉼표로 구분) (*.csv)", "*.csv"), ("모든 파일 (*.*)", "*.*")]
         )
-        root.destroy()
 
         if not file_path:
             return {"status": "cancelled"}
@@ -600,7 +589,7 @@ def save_mock_data_csv_dialog(schema, count=100, default_filename="mock_data.csv
 # 커스텀 템플릿(양식) SQLite 영구 저장 CRUD API
 # ==========================================
 
-@eel.expose
+@rpc.expose
 def get_custom_mock_templates():
     """저장된 사용자 커스텀 모의 데이터 템플릿 목록 반환"""
     from services.db_service import get_db_connection
@@ -624,7 +613,7 @@ def get_custom_mock_templates():
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def save_custom_mock_template(title, description, schema_list, template_id=None, icon="⭐"):
     """사용자가 구성한 컬럼 양식을 커스텀 템플릿으로 저장/수정"""
     import uuid
@@ -658,7 +647,7 @@ def save_custom_mock_template(title, description, schema_list, template_id=None,
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def delete_custom_mock_template(template_id):
     """저장된 커스텀 템플릿 삭제"""
     from services.db_service import get_db_connection

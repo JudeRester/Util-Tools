@@ -1,0 +1,45 @@
+{
+  "id": "mermaid",
+  "label": "다이어그램",
+  "icon": "📊",
+  "description": "Mermaid 다이어그램 편집과 저장.",
+  "group": "viewer",
+  "core": false,
+  "default_enabled": true,
+  "order": 330,
+  "depends": [],
+  "optional_depends": [],
+  "backend": {
+    "services": [
+      "services.diagram_service"
+    ]
+  },
+  "frontend": {
+    "tab": "mermaid",
+    "scripts": [
+      "mermaid.min.js",
+      "mermaid_templates.js",
+      "mermaid_diagram.js"
+    ],
+    "panel": "modules/mermaid/panel.html",
+    "modals": "modules/mermaid/modals.html",
+    "events": [],
+    "nav": {
+      "title": "다이어그램",
+      "desc": "Mermaid 실시간 시각화",
+      "trigger_label": "다이어그램"
+    }
+  },
+  "widget_tab": null,
+  "packages": [],
+  "backup": [
+    {
+      "key": "diagrams",
+      "order": 50,
+      "label": "Mermaid 다이어그램",
+      "icon": "📊",
+      "type": "sqlite",
+      "table": "diagrams"
+    }
+  ]
+}

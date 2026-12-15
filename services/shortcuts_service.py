@@ -4,7 +4,7 @@
 import os
 import subprocess
 import datetime
-import eel
+from core import rpc
 from services.db_service import get_db_connection
 
 DEFAULT_SHORTCUTS = [
@@ -13,7 +13,7 @@ DEFAULT_SHORTCUTS = [
 ]
 
 
-@eel.expose
+@rpc.expose
 def get_folder_shortcuts():
     """저장된 폴더 숏컷 목록 불러오기 (SQLite 조회, 없으면 기본값 삽입 후 반환)"""
     try:
@@ -72,7 +72,7 @@ def get_folder_shortcuts():
         return {"status": "error", "message": str(e), "data": DEFAULT_SHORTCUTS}
 
 
-@eel.expose
+@rpc.expose
 def save_folder_shortcuts(shortcuts):
     """폴더 숏컷 목록 저장하기 (SQLite 트랜잭션 동기화)"""
     try:
@@ -119,7 +119,7 @@ def save_folder_shortcuts(shortcuts):
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def open_directory(path):
     if not path:
         return {"status": "error", "message": "경로가 지정되지 않았습니다."}
@@ -135,7 +135,7 @@ def open_directory(path):
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def open_terminal_at(path, shell_type="cmd"):
     if not path:
         return {"status": "error", "message": "경로가 지정되지 않았습니다."}

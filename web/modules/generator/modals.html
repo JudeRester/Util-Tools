@@ -1,0 +1,220 @@
+<!-- 데이터 생성기 스튜디오 (좌우 분할 관리 모달) -->
+<div id="generators-modal" class="modal-overlay">
+    <div class="modal-card modal-card-studio">
+        <div class="modal-header">
+            <h3>⚙️ 데이터 생성기 스튜디오</h3>
+            <button class="modal-close-btn" onclick="closeGeneratorsModal()">&times;</button>
+        </div>
+        
+        <div class="gen-studio-body">
+            <!-- 좌측: 생성기 목록 사이드바 -->
+            <aside class="gen-studio-sidebar">
+                <div class="gen-sidebar-top">
+                    <button class="gen-add-new-btn" onclick="selectGeneratorInStudio(null)">
+                        <span>➕</span> 새 생성기 추가
+                    </button>
+                </div>
+                <div class="gen-sidebar-header">
+                    <span>등록된 목록 (<span id="gen-count-badge">0</span>개)</span>
+                    <span class="drag-guide-tip">드래그 순서변경</span>
+                </div>
+                <div id="generators-manage-list" class="gen-studio-list">
+                    <!-- 동적 렌더링 -->
+                </div>
+                <div class="gen-sidebar-footer">
+                    <button class="mini-tool-btn danger" onclick="resetDefaultGenerators()" title="처음 기본 템플릿으로 복원">
+                        🔄 기본값 복원
+                    </button>
+                </div>
+            </aside>
+
+            <!-- 우측: 대화형 코드 에디터 패널 -->
+            <main class="gen-studio-editor-pane">
+                <div class="gen-editor-header">
+                    <div class="gen-editor-title-group">
+                        <span id="gen-form-mode-icon">✏️</span>
+                        <h4 id="generator-form-title">생성기 편집</h4>
+                    </div>
+                    <button class="gen-test-btn" onclick="testGeneratorCode()" title="작성한 스크립트를 즉시 실행해 봅니다">
+                        <span>▶️</span> 코드 테스트
+                    </button>
+                </div>
+
+                <div class="gen-editor-fields">
+                    <div class="gen-field-row">
+                        <div class="gen-field icon-field">
+                            <label>아이콘</label>
+                            <input type="text" id="gen-icon-input" placeholder="🎲" class="form-input" value="🎲">
+                        </div>
+                        <div class="gen-field name-field">
+                            <label>생성기 이름 <span class="req-star">*</span></label>
+                            <input type="text" id="gen-name-input" placeholder="예: 무작위 주문번호" class="form-input">
+                        </div>
+                        <div class="gen-field cat-field">
+                            <label>카테고리</label>
+                            <input type="text" id="gen-category-input" placeholder="예: 결제/주문" class="form-input">
+                        </div>
+                    </div>
+
+                    <div class="gen-field-row">
+                        <div class="gen-field full-field">
+                            <label>설명</label>
+                            <input type="text" id="gen-desc-input" placeholder="예: ORD- + 12자리 난수 주문 식별자 생성" class="form-input">
+                        </div>
+                    </div>
+
+                    <!-- 실행 파라미터 (변수 정의) 섹션 -->
+                    <div class="gen-variables-section">
+                        <div class="gen-section-header">
+                            <label class="gen-section-label">⚙️ 실행 파라미터 (변수 정의) <span class="badge-optional">선택사항</span></label>
+                            <button type="button" class="mini-tool-btn" onclick="addVariableToDraft()" title="실행 시 사용자에게 입력받을 변수 추가">
+                                ➕ 변수 추가
+                            </button>
+                        </div>
+                        <div class="gen-variables-tip">
+                            💡 변수를 추가하면 실행 시 입력 팝업이 표시되며, JS 코드에서 <code>params.변수명</code> 또는 <code>args.변수명</code>으로 접근할 수 있습니다.
+                        </div>
+                        <div id="gen-variables-list" class="gen-variables-list">
+                            <!-- JS 동적 렌더링 -->
+                        </div>
+                    </div>
+
+                    <!-- 자바스크립트 코드 에디터 -->
+                    <div class="gen-code-section">
+                        <div class="gen-code-header">
+                            <label>📜 JavaScript 생성 로직 (return 값으로 데이터 반환) <span class="req-star">*</span></label>
+                            <div class="code-template-chips">
+                                <span class="chip-label">템플릿:</span>
+                                <button type="button" class="mini-chip-btn" onclick="insertGenCodeTemplate('uuid')">UUID</button>
+                                <button type="button" class="mini-chip-btn" onclick="insertGenCodeTemplate('randomNum')">랜덤숫자</button>
+                                <button type="button" class="mini-chip-btn" onclick="insertGenCodeTemplate('randomStr')">랜덤문자열</button>
+                                <button type="button" class="mini-chip-btn" onclick="insertGenCodeTemplate('timestamp')">타임스탬프</button>
+                            </div>
+                        </div>
+                        <textarea id="gen-code-input" class="gen-code-editor" spellcheck="false" placeholder="// JavaScript 코드를 작성하세요. (Tab 들여쓰기 지원)&#10;const rand = Math.floor(Math.random() * 900000) + 100000;&#10;return 'USER_' + rand;"></textarea>
+                    </div>
+
+                    <!-- 실시간 테스트 결과 출력 바 -->
+                    <div id="gen-test-output-bar" class="gen-test-output-bar" style="display: none;">
+                        <div class="test-bar-header">
+                            <span>⚡ 테스트 실행 결과:</span>
+                            <span id="gen-test-time" class="test-time"></span>
+                        </div>
+                        <pre id="gen-test-output-text" class="test-output-text"></pre>
+                    </div>
+                </div>
+
+                <div class="gen-editor-footer">
+                    <button type="button" id="gen-delete-btn" class="form-btn danger-btn" onclick="deleteCurrentGenerator()" style="display: none;">
+                        🗑️ 이 생성기 삭제
+                    </button>
+                    <div class="gen-footer-right">
+                        <button type="button" class="form-btn close-btn" onclick="closeGeneratorsModal()">취소</button>
+                        <button type="button" id="gen-submit-btn" class="form-btn add-btn" onclick="saveStudioChanges()">
+                            💾 변경사항 저장
+                        </button>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+</div>
+
+<!-- 데이터 생성기 파라미터 입력 실행 모달 -->
+<div id="gen-run-params-modal" class="modal-overlay">
+    <div class="modal-card gen-params-modal-card">
+        <div class="modal-header">
+            <div class="gen-params-header-title">
+                <span id="gen-run-icon" class="title-icon">🎲</span>
+                <h3 id="gen-run-title">데이터 생성 파라미터 입력</h3>
+            </div>
+            <button class="modal-close-btn" onclick="closeGenRunParamsModal()">&times;</button>
+        </div>
+        
+        <div class="modal-body gen-params-modal-body">
+            <p id="gen-run-desc" class="gen-run-desc-text"></p>
+            <form id="gen-run-params-form" onsubmit="event.preventDefault(); executeGeneratorWithModalParams();">
+                <div id="gen-run-fields-container" class="gen-run-fields">
+                    <!-- 동적 파라미터 입력 필드 렌더링 -->
+                </div>
+                
+                <div class="gen-run-count-bar">
+                    <label class="gen-run-count-label">생성 건수:</label>
+                    <div class="gen-run-count-chips">
+                        <button type="button" class="gen-count-chip active" data-count="1" onclick="selectGenRunCount(1)">1개</button>
+                        <button type="button" class="gen-count-chip" data-count="5" onclick="selectGenRunCount(5)">5개</button>
+                        <button type="button" class="gen-count-chip" data-count="10" onclick="selectGenRunCount(10)">10개</button>
+                        <input type="number" id="gen-run-custom-count" class="gen-run-custom-count-input" min="1" max="500" value="1" title="건수 직접 입력" oninput="onGenRunCustomCountInput(this.value)">
+                        <span class="gen-count-unit">개</span>
+                    </div>
+                </div>
+            </form>
+        </div>
+        
+        <div class="modal-footer">
+            <button type="button" class="form-btn close-btn" onclick="closeGenRunParamsModal()">취소</button>
+            <button type="button" id="gen-run-execute-btn" class="form-btn add-btn" onclick="executeGeneratorWithModalParams()">
+                📋 생성 및 클립보드 복사
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- 모의 데이터 커스텀 템플릿 저장 모달 -->
+<div id="modal-save-mock-template" class="modal-overlay" style="display: none;">
+    <div class="modal-card" style="max-width: 460px;">
+        <div class="modal-header">
+            <div class="modal-title-wrap">
+                <span class="modal-icon" id="mock-tpl-modal-icon">💾</span>
+                <h3 class="modal-title" id="mock-tpl-modal-title">커스텀 템플릿 양식 저장 / 수정</h3>
+            </div>
+            <button type="button" class="modal-close-btn" onclick="closeSaveTemplateModal()">&times;</button>
+        </div>
+        <div class="modal-body" style="display: flex; flex-direction: column; gap: 14px; padding: 16px 20px;">
+            <input type="hidden" id="mock-tpl-id-input" value="">
+            
+            <!-- 저장 방식 선택 (수정 모드일 때만 표시) -->
+            <div class="mock-tpl-mode-selector" id="mock-tpl-mode-selector" style="display: none;">
+                <label class="mock-mode-radio">
+                    <input type="radio" name="mock-save-mode" value="update" checked onchange="toggleMockSaveMode(this.value)">
+                    <span>✏️ 현재 템플릿에 덮어쓰기 (수정)</span>
+                </label>
+                <label class="mock-mode-radio">
+                    <input type="radio" name="mock-save-mode" value="new" onchange="toggleMockSaveMode(this.value)">
+                    <span>➕ 새로운 템플릿으로 추가 저장</span>
+                </label>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">템플릿 이름 <span style="color: #ef4444;">*</span></label>
+                <input type="text" id="mock-tpl-title-input" class="form-input" placeholder="예: 연구소 임직원 명부, 제휴사 정산 양식" maxlength="50">
+            </div>
+            <div class="form-group">
+                <label class="form-label">아이콘</label>
+                <div class="mock-tpl-icon-picker">
+                    <label class="icon-radio-lbl"><input type="radio" name="mock-tpl-icon" value="⭐" checked> ⭐</label>
+                    <label class="icon-radio-lbl"><input type="radio" name="mock-tpl-icon" value="📋"> 📋</label>
+                    <label class="icon-radio-lbl"><input type="radio" name="mock-tpl-icon" value="🏢"> 🏢</label>
+                    <label class="icon-radio-lbl"><input type="radio" name="mock-tpl-icon" value="👥"> 👥</label>
+                    <label class="icon-radio-lbl"><input type="radio" name="mock-tpl-icon" value="🛍️"> 🛍️</label>
+                    <label class="icon-radio-lbl"><input type="radio" name="mock-tpl-icon" value="💳"> 💳</label>
+                    <label class="icon-radio-lbl"><input type="radio" name="mock-tpl-icon" value="🔬"> 🔬</label>
+                    <label class="icon-radio-lbl"><input type="radio" name="mock-tpl-icon" value="📦"> 📦</label>
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label">설명 (선택 사항)</label>
+                <input type="text" id="mock-tpl-desc-input" class="form-input" placeholder="양식에 대한 간단한 메모나 용도..." maxlength="100">
+            </div>
+            <div class="mock-tpl-save-summary" id="mock-tpl-save-summary">
+                <!-- 컬럼 N개 요약 안내 -->
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="form-btn close-btn" onclick="closeSaveTemplateModal()">취소</button>
+            <button type="button" class="form-btn add-btn" id="mock-tpl-submit-btn" onclick="submitSaveTemplate()">
+                <span>💾</span> 저장하기
+            </button>
+        </div>
+    </div>
+</div>

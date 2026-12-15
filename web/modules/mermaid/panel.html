@@ -1,0 +1,149 @@
+<!-- 9. Mermaid 다이어그램 시각화 스튜디오 탭 -->
+<section id="tab-mermaid" class="tab-pane">
+    <div class="mermaid-studio-container">
+        <!-- 상단 툴바 -->
+        <div class="mermaid-toolbar">
+            <div class="mermaid-toolbar-left">
+                <span class="toolbar-title">📊 Mermaid Studio</span>
+                <div class="mermaid-select-group">
+                    <label for="mermaid-template-select">템플릿:</label>
+                    <select id="mermaid-template-select" class="template-select" onchange="loadMermaidTemplate(this.value)">
+                        <option value="flowchart_td">순서도 / Flowchart (종합 기능)</option>
+                        <option value="flowchart_lr">순서도 / Flowchart (좌우 아키텍처)</option>
+                        <option value="sequence">시퀀스 다이어그램 (Sequence)</option>
+                        <option value="class_diagram">클래스 다이어그램 (Class)</option>
+                        <option value="state_diagram">상태 전이도 (State Diagram)</option>
+                        <option value="er_diagram">데이터베이스 ERD (Entity-Relationship)</option>
+                        <option value="gantt">간트 차트 (Gantt Schedule)</option>
+                        <option value="git_graph">Git 브랜치 그래프 (Git Graph)</option>
+                        <option value="mindmap">마인드맵 (Mindmap)</option>
+                        <option value="timeline">타임라인 (Timeline)</option>
+                        <option value="user_journey">사용자 여정 (User Journey)</option>
+                        <option value="quadrant_chart">사분면 차트 (Quadrant Chart)</option>
+                        <option value="pie_chart">원형 차트 (Pie Chart)</option>
+                        <option value="xy_chart">XY 복합 차트 (XY Chart)</option>
+                        <option value="requirement_diagram">요구사항 다이어그램 (Requirement)</option>
+                        <option value="ai_search_arch">🧠 AI 시맨틱 검색 & 벡터 DB 아키텍처</option>
+                    </select>
+                </div>
+                <div class="mermaid-select-group">
+                    <label for="mermaid-theme-select">테마:</label>
+                    <select id="mermaid-theme-select" class="template-select compact-theme-select" onchange="changeMermaidTheme(this.value)">
+                        <option value="dark" selected>🌙 다크 (Dark)</option>
+                        <option value="default">☀️ 라이트 (Default)</option>
+                        <option value="forest">🌲 포레스트 (Forest)</option>
+                        <option value="neutral">⚪ 뉴트럴 (Neutral)</option>
+                    </select>
+                </div>
+                <button id="mermaid-sidebar-toggle-btn" class="play-btn mini-tool-btn" onclick="toggleMermaidSidebar()" title="다이어그램 목록 사이드바 접기/펼치기">
+                    <span id="mermaid-sidebar-toggle-icon">◀</span> <span id="mermaid-sidebar-toggle-text">목록 접기</span>
+                </button>
+                <button id="mermaid-editor-toggle-btn" class="play-btn mini-tool-btn" onclick="toggleMermaidEditor()" title="스크립트 에디터 접기/펼치기">
+                    <span id="mermaid-editor-toggle-icon">◀</span> <span id="mermaid-editor-toggle-text">에디터 접기</span>
+                </button>
+                <!-- 현재 편집 중인 다이어그램 상태 표시 -->
+                <div id="mermaid-active-diagram-status" class="mermaid-active-status-bar" title="현재 편집 중인 다이어그램">
+                    <span class="status-icon">📌</span>
+                    <span id="mermaid-active-diagram-title" class="status-title">새 다이어그램</span>
+                    <span id="mermaid-dirty-badge" class="dirty-badge" style="display: none;">● 수정됨</span>
+                </div>
+            </div>
+            <div class="mermaid-toolbar-right">
+                <button class="play-btn mini-tool-btn run" id="mermaid-save-update-btn" onclick="saveCurrentDiagramEdits()" title="현재 다이어그램 스크립트 수정 저장 (Ctrl+S)">
+                    <span>💾</span> 수정 내용 저장
+                </button>
+                <button class="play-btn mini-tool-btn" onclick="openSaveCurrentDiagramPrompt()" title="현재 다이어그램을 새 이름으로 저장">
+                    <span>➕</span> 다른 이름으로 저장
+                </button>
+                <button class="play-btn mini-tool-btn" onclick="copyMermaidCode()" title="작성된 Mermaid 코드 클립보드 복사">
+                    <span>📋</span> 코드 복사
+                </button>
+                <button class="play-btn mini-tool-btn clear" onclick="clearMermaidEditor()" title="에디터 내용 비우기">
+                    <span>🧹</span> 비우기
+                </button>
+                <button class="play-btn mini-tool-btn" onclick="copyMermaidSvg()" title="렌더링된 SVG 벡터 코드 클립보드 복사">
+                    <span>📐</span> SVG 복사
+                </button>
+                <button class="play-btn mini-tool-btn" onclick="copyMermaidImageToClipboard()" title="다이어그램 이미지를 클립보드에 복사 (Ctrl+V 붙여넣기용)">
+                    <span>🖼️</span> 이미지 복사
+                </button>
+                <button class="play-btn mini-tool-btn run" onclick="downloadMermaidPng()" title="고해상도 PNG 이미지 파일로 다운로드">
+                    <span>💾</span> PNG 다운로드
+                </button>
+            </div>
+        </div>
+
+        <!-- 좌우 3-Pane 분할: 목록 사이드바 - 에디터 - 뷰포트 -->
+        <div class="mermaid-split" id="mermaid-split">
+            <!-- Pane 1: 저장된 다이어그램 사이드바 -->
+            <aside class="mermaid-sidebar-pane" id="mermaid-sidebar-pane">
+                <div class="mermaid-sidebar-header">
+                    <span class="sidebar-title">📂 저장된 다이어그램 (<span id="mermaid-sidebar-count">0</span>)</span>
+                    <button type="button" class="mini-tool-btn new-diagram-btn" onclick="startNewDiagram()" title="빈 에디터로 새 다이어그램 시작">
+                        <span>➕</span> 새로 만들기
+                    </button>
+                </div>
+                <div class="mermaid-sidebar-search-box">
+                    <span class="search-icon">🔍</span>
+                    <input type="text" id="mermaid-sidebar-search-input" class="sidebar-search-input" placeholder="다이어그램 검색..." oninput="onMermaidSidebarSearch(this.value)">
+                    <button type="button" id="mermaid-sidebar-search-clear" class="search-clear-btn" onclick="clearMermaidSidebarSearch()" style="display: none;">&times;</button>
+                </div>
+                <div id="mermaid-sidebar-list" class="mermaid-sidebar-list">
+                    <!-- JavaScript로 동적 렌더링 -->
+                </div>
+            </aside>
+
+            <!-- 사이드바 드래그 스플리터 -->
+            <div id="mermaid-sidebar-resizer" class="calendar-v-resizer" title="좌우로 드래그하여 목록 크기 조절">
+                <div class="v-resizer-handle"></div>
+            </div>
+
+            <!-- Pane 2: 코드 에디터 -->
+            <div class="mermaid-editor-pane" id="mermaid-editor-pane">
+                <div class="pane-label">
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <button id="mermaid-open-sidebar-btn" class="mini-tool-btn" onclick="toggleMermaidSidebar()" title="다이어그램 목록 펼치기" style="display: none; padding: 1px 6px; font-size: 0.72rem;">
+                            <span>📂</span> 목록 열기
+                        </button>
+                        <span>Mermaid Script</span>
+                    </div>
+                    <span class="shortcut-tip">Ctrl+S 저장 | 실시간 렌더링</span>
+                </div>
+                <textarea id="mermaid-code-editor" class="code-textarea" spellcheck="false" placeholder="%% 여기에 Mermaid 다이어그램 스크립트를 작성하세요...&#10;flowchart TD&#10;    A[시작] --> B[처리]&#10;    B --> C[완료]" oninput="onMermaidCodeChange()"></textarea>
+                <!-- 문법 에러 알림 바 -->
+                <div id="mermaid-error-bar" class="mermaid-error-bar" style="display: none;">
+                    <span class="error-icon">⚠️</span>
+                    <span id="mermaid-error-text" class="error-text">문법 오류</span>
+                </div>
+            </div>
+
+            <!-- 에디터 드래그 스플리터 -->
+            <div id="mermaid-resizer" class="calendar-v-resizer" title="좌우로 드래그하여 에디터와 뷰포트 크기 조절">
+                <div class="v-resizer-handle"></div>
+            </div>
+
+            <!-- Pane 3: 다이어그램 뷰포트 -->
+            <div class="mermaid-viewport-pane" id="mermaid-viewport-pane">
+                <div class="pane-label">
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <button id="mermaid-open-editor-btn" class="mini-tool-btn" onclick="toggleMermaidEditor()" title="스크립트 에디터 펼치기" style="display: none; padding: 1px 6px; font-size: 0.72rem;">
+                            <span>▶️</span> 에디터 열기
+                        </button>
+                        <span>Diagram Viewport</span>
+                    </div>
+                    <div class="mermaid-zoom-controls">
+                        <button class="zoom-btn" onclick="zoomMermaid(0.2)" title="확대 (Zoom In)">🔍+</button>
+                        <button class="zoom-btn" onclick="zoomMermaid(-0.2)" title="축소 (Zoom Out)">🔍-</button>
+                        <button id="mermaid-zoom-badge" class="zoom-btn" onclick="resetMermaidZoom()" title="기본 크기(100%)로 초기화">100%</button>
+                        <button class="zoom-btn" onclick="fitMermaidToViewport()" title="화면 크기에 맞춤">↔️ 맞춤</button>
+                    </div>
+                </div>
+                <div id="mermaid-viewport" class="mermaid-viewport-area">
+                    <div id="mermaid-canvas" class="mermaid-canvas">
+                        <div id="mermaid-render-output"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>

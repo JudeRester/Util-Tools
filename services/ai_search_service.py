@@ -15,7 +15,7 @@ import time
 import hashlib
 import threading
 import numpy as np
-import eel
+from core import rpc
 from core.paths import BUNDLE_DIR, APP_DIR, MODELS_DIR
 
 MODEL_DIR = MODELS_DIR
@@ -557,7 +557,7 @@ def _get_all_system_items(filter_category=None):
     return all_items
 
 
-@eel.expose
+@rpc.expose
 def ai_semantic_search(query, filter_category=None):
     """
     multilingual-e5-small 딥러닝 기반 시맨틱 AI 문맥 검색
@@ -628,7 +628,7 @@ def ai_semantic_search(query, filter_category=None):
     }
 
 
-@eel.expose
+@rpc.expose
 def ai_compare_similarity(text1, text2):
     """
     multilingual-e5-small 딥러닝 기반 두 문장 의미 유사도 측정 (동적 패딩 적용)
@@ -674,7 +674,7 @@ def ai_compare_similarity(text1, text2):
         return {"status": "error", "message": str(e)}
 
 
-@eel.expose
+@rpc.expose
 def warmup_ai_engine_async():
     """AI 시맨틱 검색 모달 진입 시 백그라운드에서 엔진 준비"""
     def _warmup():

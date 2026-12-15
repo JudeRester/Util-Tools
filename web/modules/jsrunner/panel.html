@@ -1,0 +1,60 @@
+<!-- 5. JS 실행기 (Playground) 탭 -->
+<section id="tab-jsrunner" class="tab-pane">
+    <div class="playground-container">
+        <!-- 상단 툴바 -->
+        <div class="playground-toolbar">
+            <div class="toolbar-left">
+                <span class="toolbar-title">🧪 JS Sandbox</span>
+                <select id="js-template-select" class="template-select" onchange="loadJsTemplate(this.value)">
+                    <option value="basic">기본 예제 (Console & Return)</option>
+                    <option value="array">배열 조작 & 고차함수</option>
+                    <option value="async">비동기 (Async/Await & Promise)</option>
+                    <option value="json">JSON 파싱 & 직렬화</option>
+                    <option value="regex">정규식 매칭 테스트</option>
+                </select>
+            </div>
+            <div class="toolbar-right">
+                <button class="play-btn mini-tool-btn" onclick="saveJsCodeToNotes()" title="현재 JS 코드를 빠른 메모에 새 메모로 영구 저장">
+                    <span>📝</span> 메모로 저장
+                </button>
+                <button class="play-btn clear" onclick="clearJsEditor()" title="에디터 내용 비우기">
+                    <span>🧹</span> 비우기
+                </button>
+                <button class="play-btn run" onclick="runJsCode()" title="코드 실행 (단축키: Ctrl + Enter)">
+                    <span>▶️</span> 실행 (Ctrl+Enter)
+                </button>
+            </div>
+        </div>
+
+        <!-- 좌우 분할 에디터 & 스플리터 & 결과 패널 -->
+        <div class="playground-split" id="playground-split">
+            <!-- 좌측: 코드 에디터 -->
+            <div class="editor-pane" id="js-editor-pane">
+                <div class="pane-label">
+                    <span>JavaScript Code</span>
+                    <span class="shortcut-tip">Ctrl+Enter 로 즉시 실행</span>
+                </div>
+                <textarea id="js-code-editor" class="code-textarea" spellcheck="false" placeholder="// 여기에 JavaScript 코드를 작성하세요..."></textarea>
+            </div>
+
+            <!-- 좌우 너비 드래그 스플리터 -->
+            <div id="js-runner-resizer" class="calendar-v-resizer" title="좌우로 드래그하여 코드 에디터와 콘솔 크기 조절">
+                <div class="v-resizer-handle"></div>
+            </div>
+
+            <!-- 우측: 실행 결과 콘솔 -->
+            <div class="result-pane" id="js-result-pane">
+                <div class="pane-label">
+                    <div class="pane-label-left">
+                        <span>Console Output</span>
+                        <span id="js-run-duration" class="js-duration-badge" style="display: none;"></span>
+                    </div>
+                    <button class="mini-copy-btn" onclick="copyJsOutput()">📋 결과 복사</button>
+                </div>
+                <div id="js-runner-output" class="output-console">
+                    <div class="output-placeholder">코드를 입력하고 [▶️ 실행] 버튼을 눌러보세요.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>

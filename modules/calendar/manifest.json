@@ -1,0 +1,45 @@
+{
+  "id": "calendar",
+  "label": "달력 & 일정",
+  "icon": "📅",
+  "description": "iCal 구독 일정과 알림.",
+  "group": "workspace",
+  "core": false,
+  "default_enabled": true,
+  "order": 220,
+  "depends": [],
+  "optional_depends": [],
+  "backend": {
+    "services": [
+      "services.calendar_service"
+    ]
+  },
+  "frontend": {
+    "tab": "calendar",
+    "scripts": [
+      "calendar.js"
+    ],
+    "panel": "modules/calendar/panel.html",
+    "modals": "modules/calendar/modals.html",
+    "events": [
+      "on_calendar_reminder_triggered"
+    ],
+    "nav": {
+      "title": "달력 & 일정",
+      "desc": "Google Calendar & 월간 일정",
+      "trigger_label": "달력 & 일정"
+    }
+  },
+  "widget_tab": null,
+  "packages": [],
+  "backup": [
+    {
+      "key": "calendar",
+      "order": 80,
+      "label": "달력 & 일정 구독",
+      "icon": "📅",
+      "type": "json",
+      "filename": "calendar_config.json"
+    }
+  ]
+}

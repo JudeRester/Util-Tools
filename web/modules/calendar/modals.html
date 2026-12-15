@@ -1,0 +1,53 @@
+<!-- 캘린더 iCal 구독 관리 모달 -->
+<div id="calendar-modal" class="modal-overlay">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3>⚙️ 구글 캘린더 / iCal 구독 설정</h3>
+            <button class="modal-close-btn" onclick="closeCalendarModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <!-- iCal URL 얻는 법 팁 -->
+            <div class="cal-help-box">
+                💡 <b>구글 캘린더 iCal 주소 얻는 방법:</b><br>
+                1. Google Calendar 웹 접속 ➔ 좌측 '내 캘린더' ➔ 캘린더 우측 [⋮] ➔ [설정 및 공유]<br>
+                2. 아래로 스크롤하여 <b>[iCal 형식의 비공개 주소]</b> 복사 후 아래에 붙여넣기
+            </div>
+
+            <!-- 신규 추가 / 수정 폼 -->
+            <div class="shortcut-add-box">
+                <div id="cal-form-title" class="form-title">➕ 새로운 캘린더 구독 추가</div>
+                <div class="form-row">
+                    <input type="text" id="new-cal-name" placeholder="캘린더 이름 (예: 업무 캘린더, 개인 일정)" class="form-input">
+                    <select id="new-cal-color" class="form-input" style="max-width: 130px;">
+                        <option value="#3b82f6">🟦 파랑</option>
+                        <option value="#10b981">🟩 초록</option>
+                        <option value="#f59e0b">🟨 주황</option>
+                        <option value="#ef4444" selected>🟥 빨강</option>
+                        <option value="#8b5cf6">🟪 보라</option>
+                        <option value="#ec4899">🌸 핑크</option>
+                    </select>
+                </div>
+                <div class="form-row path-row">
+                    <input type="text" id="new-cal-url" placeholder="iCal 주소 (https://calendar.google.com/calendar/ical/.../basic.ics)" class="form-input path-input">
+                    <button type="button" id="cal-submit-btn" class="form-btn add-btn" onclick="addNewCalendarUrl()">추가</button>
+                    <button type="button" id="cal-cancel-btn" class="form-btn cancel-btn" style="display:none;" onclick="cancelEditCalendarUrl()">취소</button>
+                </div>
+            </div>
+
+            <!-- 등록된 구독 목록 -->
+            <div class="list-section-header">
+                <span>현재 구독 중인 캘린더 목록 (<span id="cal-count-badge">0</span>개)</span>
+            </div>
+            <div id="cal-manage-list" class="shortcuts-manage-list">
+                <!-- 동적 생성 -->
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="form-btn danger-btn" onclick="resetDefaultCalendarConfig()">기본값 복원</button>
+            <div style="display: flex; gap: 8px; margin-left: auto;">
+                <button class="form-btn close-btn" onclick="closeCalendarModal()">취소</button>
+                <button class="form-btn add-btn" onclick="saveCalendarManageChanges()">💾 변경사항 저장</button>
+            </div>
+        </div>
+    </div>
+</div>

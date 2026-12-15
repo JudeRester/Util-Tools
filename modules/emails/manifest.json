@@ -1,0 +1,51 @@
+{
+  "id": "emails",
+  "label": "이메일 아카이브",
+  "icon": "📧",
+  "description": "EML 보관, IMAP 동기화, 스레드 타임라인.",
+  "group": "workspace",
+  "core": false,
+  "default_enabled": true,
+  "order": 230,
+  "depends": [],
+  "optional_depends": [
+    "ai_search"
+  ],
+  "backend": {
+    "services": [
+      "services.email_service",
+      "services.imap_service"
+    ]
+  },
+  "frontend": {
+    "tab": "emails",
+    "scripts": [
+      "email_viewer.js"
+    ],
+    "panel": "modules/emails/panel.html",
+    "modals": "modules/emails/modals.html",
+    "events": [
+      "on_eml_import_progress",
+      "on_imap_sync_progress",
+      "on_imap_sync_complete",
+      "on_imap_sync_error"
+    ],
+    "nav": {
+      "title": "이메일 아카이브",
+      "desc": "EML 보관, 스레드 타임라인",
+      "trigger_label": "이메일 아카이브"
+    }
+  },
+  "widget_tab": null,
+  "packages": [],
+  "backup": [
+    {
+      "key": "emails",
+      "order": 60,
+      "label": "이메일 아카이브",
+      "icon": "📧",
+      "type": "sqlite",
+      "table": "emails"
+    }
+  ]
+}

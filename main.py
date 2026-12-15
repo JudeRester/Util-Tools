@@ -3,42 +3,24 @@ Utility Toolkit - Application Entry Point (메인 진입점)
 """
 import os
 import sys
-import eel
+from core import rpc
 
 from core.paths import WEB_DIR, APP_DIR, BUNDLE_DIR, BROWSER_PROFILE_DIR
 import core.logger
+import core.lifecycle
+import core.modules
+from core.single_instance import ENV_RESTARTING, RESTART_WAIT_SECONDS
 
 # 0. 백엔드 시스템 로거 초기화
 core.logger.setup_logger()
 
 # 1. Eel 초기화
-eel.init(WEB_DIR)
+rpc.init(WEB_DIR)
 
-# 2. 백엔드 서비스 모듈 등록 (@eel.expose 함수들 바인딩)
-import services.db_service
-import services.system_service
-import services.shortcuts_service
-import services.quick_launch_service
-import services.generator_service
-import services.dialog_service
-import services.notes_service
-import services.calendar_service
-import services.diagram_service
-import services.settings_service
-import services.backup_service
-import services.ai_search_service
-import services.csv_service
-import services.markdown_service
-import services.email_service
-import services.mock_data_service
-import services.redmine_service
-import services.image_service
-import services.whisper_service
-import services.ocr_service
-import services.diff_service
-import services.qr_service
-import services.imap_service
-import services.stock_service
+# 2. 백엔드 서비스 모듈 등록 (@rpc.expose 함수 바인딩)
+#    modules/*/manifest.json 과 app_settings.json 의 "modules" 설정에 따라 활성 모듈의 서비스만 임포트한다.
+#    PyInstaller 는 문자열 기반 임포트를 찾지 못하므로 서비스 목록은 UtilTools.spec 의 hidden_imports 에 둔다.
+module_registry = core.modules.load_modules()
 
 import socket
 import time
@@ -87,6 +69,10 @@ def app_cleanup():
         from core.paths import DATA_DIR
         import shutil
 
+        # 0. 백그라운드 데몬/워커/스트리밍 정리 (init 의 역순, 블로킹하지 않음)
+        #    체크포인트 이전에 쓰기 주체를 먼저 멈춘다.
+        core.lifecycle.shutdown_services()
+
         # 1. SQLite WAL 체크포인트 강제 실행 (모든 트랜잭션을 본 DB 파일에 병합)
         conn = get_db_connection()
         try:
@@ -106,13 +92,7 @@ def app_cleanup():
             except Exception:
                 pass
 
-        # 3. 주식 WebSocket 스트리밍 안전 종료
-        try:
-            services.stock_service.stop_streaming()
-        except Exception:
-            pass
-
-        # 4. 단일 인스턴스 세마포어 해제
+        # 3. 단일 인스턴스 세마포어 해제
         try:
             from core.single_instance import get_single_instance
             get_single_instance().release()
@@ -128,12 +108,19 @@ def main():
     # 0. 중복 실행 방지: Windows Named Semaphore 락 획득 검사
     from core.single_instance import get_single_instance
     single_inst = get_single_instance()
-    if not single_inst.acquire():
+    # 재시작으로 기동된 경우 이전 프로세스의 종료 정리가 끝날 때까지 기다린다.
+    restarting = os.environ.pop(ENV_RESTARTING, None) == "1"
+    if not single_inst.acquire(wait_seconds=RESTART_WAIT_SECONDS if restarting else 0.0):
         core.logger.log_warn("Lifecycle", "[Lifecycle] 프로그램이 이미 실행 중입니다. 기존 인스턴스를 활성화하고 프로세스를 종료합니다.")
         single_inst.activate_existing_window()
         sys.exit(0)
 
     core.logger.log_info("Lifecycle", "[Lifecycle] Utility Toolkit 시작 (하이브리드 아키텍처: Eel + pywebview Edge Widget)")
+
+    # 서비스 초기화: DB 스키마, 디렉토리, 백그라운드 데몬/워커 기동.
+    # 단일 인스턴스 검사를 통과한 뒤에만 실행한다. 두 번째 실행이 임포트나 초기화로 실행 중인 앱의 DB 상태
+    # (진행 중 전사 작업의 INTERRUPTED 처리 등)와 데몬에 영향을 주지 않게 하기 위해서다.
+    core.lifecycle.init_services()
 
     # 1. Eel 가용 포트 탐색 및 주입
     assigned_port = discover_available_port(8000, 50)
@@ -141,17 +128,22 @@ def main():
 
     edge_manager = EdgeWidgetManager()
     try:
-        services.stock_service.init_stock_service(edge_manager)
+        stock_service = module_registry.service("services.stock_service")  # stock 모듈이 비활성이면 None
+        if stock_service is not None:
+            stock_service.init_stock_service(edge_manager)
     except Exception as e:
         core.logger.log_warn("Lifecycle", f"Stock service initialization notice: {e}")
 
     # 2. 통합 종료 핸들러 정의
-    def shutdown_all():
+    def _shutdown_all():
         try:
             edge_manager.destroy()
         except Exception:
             pass
         app_cleanup()
+
+    # 트레이 on_exit 와 finally 양쪽에서 호출되므로 한 번만 실행한다.
+    shutdown_all = core.lifecycle.run_once(_shutdown_all)
 
     # 3. 백그라운드 트레이 및 Eel 웹서버 시작 (Non-blocking)
     tray_manager = TrayManager(BUNDLE_DIR, start_options, on_exit=shutdown_all, edge_manager=edge_manager)

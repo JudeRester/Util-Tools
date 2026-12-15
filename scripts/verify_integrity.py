@@ -24,6 +24,7 @@ import argparse
 import subprocess
 import importlib
 import py_compile
+import threading
 from pathlib import Path
 
 # Windows 콘솔 UTF-8 출력 보장
@@ -39,6 +40,9 @@ _SCRIPT_DIR = Path(__file__).resolve().parent
 _PROJECT_ROOT = _SCRIPT_DIR.parent
 if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
+
+import env_isolation  # core/services 임포트보다 먼저 호출: 실제 data/app.db 보호
+env_isolation.bootstrap()
 
 try:
     from core.paths import BASE_DIR, BUNDLE_DIR, DATA_DIR, WEB_DIR, DB_PATH
@@ -177,6 +181,11 @@ def verify_services_introspection(reporter: VerificationReporter) -> bool:
     services_dir = BASE_DIR / "services"
     service_files = sorted([f for f in services_dir.glob("*.py") if f.name != "__init__.py"])
 
+    import core.paths as core_paths
+
+    # 임포트만으로는 스레드를 기동하거나 DB 를 만들면 안 된다 (init() 훅에서만 수행)
+    threads_before = {th.ident for th in threading.enumerate()}
+
     imported_modules = []
     for f in service_files:
         module_name = f"services.{f.stem}"
@@ -188,10 +197,28 @@ def verify_services_introspection(reporter: VerificationReporter) -> bool:
         except Exception as e:
             errors.append(f"Failed to import {module_name}: {e}")
 
-    # SQLite DB 초기화 검증
+    started = sorted(th.name for th in threading.enumerate() if th.ident not in threads_before)
+    if started:
+        errors.append(f"Import side effect: threads started at import time: {', '.join(started)}")
+    if os.path.exists(core_paths.DB_PATH):
+        errors.append(f"Import side effect: DB file created at import time: {core_paths.DB_PATH}")
+
+    # 지연 임포트 의존성(av, ctranslate2, winocr 등)이 실제로 불러와지는지 점검
+    lazy_failures = {}
+    try:
+        import core.lazy as core_lazy
+        lazy_results = core_lazy.resolve_all()
+        lazy_failures = {name: msg for name, msg in lazy_results.items() if msg}
+        for name, msg in lazy_failures.items():
+            errors.append(f"Lazy dependency '{name}' failed to import: {msg}")
+    except Exception as e:
+        lazy_results = {}
+        errors.append(f"Lazy dependency check failed: {e}")
+
+    # SQLite DB 초기화 검증 (env_isolation 이 지정한 임시 DB 에서 수행)
     try:
         import services.db_service as db_service
-        db_service.init_db()
+        db_service.init()
         with db_service.get_db_connection() as conn:
             cursor = conn.cursor()
             cursor.execute("SELECT count(*) FROM sqlite_master WHERE type='table'")
@@ -207,7 +234,8 @@ def verify_services_introspection(reporter: VerificationReporter) -> bool:
             "Backend Services Introspection & SQLite DB",
             True,
             duration_ms,
-            f"Introspected {len(imported_modules)} services, SQLite verified ({table_count} tables active)"
+            f"Introspected {len(imported_modules)} services (no import-time side effects), "
+            f"{len(lazy_results)} lazy dependencies resolved, SQLite verified ({table_count} tables active)"
         )
         return True
     else:
@@ -325,13 +353,39 @@ def verify_core_entrypoint(reporter: VerificationReporter) -> bool:
         return False
 
 
+def verify_module_manifests(reporter: VerificationReporter) -> bool:
+    """6단계: 모듈 매니페스트와 실제 파일(서비스/스크립트/패널)의 정합성 검사 (scripts/check_module.py)"""
+    t0 = time.perf_counter()
+    try:
+        import check_module
+        errors, warnings = check_module.check_modules(str(BASE_DIR))
+        import build_profile
+        for profile_name in build_profile.load_profiles(str(BASE_DIR))["profiles"]:
+            try:
+                errors += [f"[profile {profile_name}] {p}" for p in build_profile.plan(str(BASE_DIR), profile_name)["problems"]]
+            except build_profile.BuildProfileError as profile_error:
+                errors.append(f"[profile {profile_name}] {profile_error}")
+        duration_ms = (time.perf_counter() - t0) * 1000
+        details = "\n".join([f"오류: {e}" for e in errors] + [f"경고: {w}" for w in warnings])
+        if not errors:
+            import core.modules as module_loader
+            specs, _ = module_loader.discover(os.path.join(str(BASE_DIR), "modules"))
+            details = (f"{len(specs)} modules validated" + ("\n" + details if details else ""))
+        reporter.record_step(6, "Module Manifests & Files", not errors, duration_ms, details)
+        return not errors
+    except Exception as e:
+        duration_ms = (time.perf_counter() - t0) * 1000
+        reporter.record_step(6, "Module Manifests & Files", False, duration_ms, f"Manifest check failure: {e}")
+        return False
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Util-Tools Dynamic Code Integrity & Verification Harness",
         formatter_class=argparse.RawTextHelpFormatter
     )
     parser.add_argument("-v", "--verbose", action="store_true", help="Print details for every file inspected")
-    parser.add_argument("--step", type=int, choices=[1, 2, 3, 4, 5], help="Run only a specific verification step")
+    parser.add_argument("--step", type=int, choices=[1, 2, 3, 4, 5, 6], help="Run only a specific verification step")
     args = parser.parse_args()
 
     reporter = VerificationReporter(verbose=args.verbose)
@@ -352,6 +406,8 @@ def main():
             verify_css_syntax(reporter)
         elif args.step == 5:
             verify_core_entrypoint(reporter)
+        elif args.step == 6:
+            verify_module_manifests(reporter)
     else:
         # 전체 5단계 실행
         verify_python_syntax(py_files, reporter)
@@ -359,6 +415,7 @@ def main():
         verify_javascript_syntax(js_files, reporter)
         verify_css_syntax(reporter)
         verify_core_entrypoint(reporter)
+        verify_module_manifests(reporter)
 
     exit_code = reporter.print_summary()
     sys.exit(exit_code)

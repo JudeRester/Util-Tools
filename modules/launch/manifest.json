@@ -1,0 +1,54 @@
+{
+  "id": "launch",
+  "label": "빠른 실행",
+  "icon": "⚡",
+  "description": "프로그램 빠른 실행과 폴더 바로가기.",
+  "group": "main",
+  "core": false,
+  "default_enabled": true,
+  "order": 110,
+  "depends": [
+    "dialogs"
+  ],
+  "optional_depends": [],
+  "backend": {
+    "services": [
+      "services.shortcuts_service",
+      "services.quick_launch_service"
+    ]
+  },
+  "frontend": {
+    "tab": "launch",
+    "scripts": [
+      "shortcuts.js",
+      "quick_launch.js"
+    ],
+    "panel": "modules/launch/panel.html",
+    "modals": "modules/launch/modals.html",
+    "events": [],
+    "nav": {
+      "label": "빠른 실행",
+      "tooltip": "프로그램 빠른 실행 및 폴더 바로가기"
+    }
+  },
+  "widget_tab": "launch",
+  "packages": [],
+  "backup": [
+    {
+      "key": "shortcuts",
+      "order": 10,
+      "label": "폴더 바로가기",
+      "icon": "📁",
+      "type": "sqlite",
+      "table": "shortcuts"
+    },
+    {
+      "key": "quick_launch",
+      "order": 20,
+      "label": "빠른 실행",
+      "icon": "⚡",
+      "type": "sqlite",
+      "table": "quick_launch"
+    }
+  ]
+}

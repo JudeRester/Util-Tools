@@ -1,0 +1,51 @@
+{
+  "id": "generator",
+  "label": "데이터 생성",
+  "icon": "🔢",
+  "description": "UUID/난수 등 데이터 생성기와 Mock Data Studio.",
+  "group": "main",
+  "core": false,
+  "default_enabled": true,
+  "order": 120,
+  "depends": [],
+  "optional_depends": [],
+  "backend": {
+    "services": [
+      "services.generator_service",
+      "services.mock_data_service"
+    ]
+  },
+  "frontend": {
+    "tab": "generator",
+    "scripts": [
+      "generator.js",
+      "mock_data_studio.js"
+    ],
+    "panel": "modules/generator/panel.html",
+    "modals": "modules/generator/modals.html",
+    "events": [],
+    "nav": {
+      "label": "데이터 생성"
+    }
+  },
+  "widget_tab": null,
+  "packages": [],
+  "backup": [
+    {
+      "key": "generators",
+      "order": 30,
+      "label": "데이터 생성기",
+      "icon": "🔢",
+      "type": "sqlite",
+      "table": "generators"
+    },
+    {
+      "key": "mock_templates",
+      "order": 70,
+      "label": "모의 데이터 양식",
+      "icon": "🎲",
+      "type": "sqlite",
+      "table": "mock_templates"
+    }
+  ]
+}

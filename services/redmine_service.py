@@ -15,7 +15,7 @@ import urllib.parse
 import urllib.error
 import ssl
 from datetime import datetime
-import eel
+from core import rpc
 from services.db_service import get_db_connection
 import core.logger
 
@@ -102,7 +102,7 @@ def _request_redmine_api(server_url: str, api_key: str, endpoint: str, method: s
 # 1. 설정 및 연결 테스트
 # ==========================================
 
-@eel.expose
+@rpc.expose
 def get_redmine_config():
     """저장된 Redmine 연결 설정 조회"""
     conn = get_db_connection()
@@ -138,7 +138,7 @@ def get_redmine_config():
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def test_redmine_connection(server_url: str, api_key: str):
     """Redmine 서버 연결 및 API Key 유효성 검증 (/users/current.json)"""
     res = _request_redmine_api(server_url, api_key, "users/current.json", timeout=8)
@@ -158,7 +158,7 @@ def test_redmine_connection(server_url: str, api_key: str):
     return res
 
 
-@eel.expose
+@rpc.expose
 def save_redmine_config(server_url: str, api_key: str, auto_sync: bool = True, sync_interval_min: int = 5,
                         sync_scope: str = "all_open", sync_limit: int = 300, sync_project_id: int = 0):
     """Redmine 설정 저장 및 동기화 범위 반영"""
@@ -253,7 +253,7 @@ def _build_tracker_status_map(conn, trackers=None):
     return mapping
 
 
-@eel.expose
+@rpc.expose
 def fetch_redmine_metadata():
     """트래커, 일감 상태, 우선순위 등 메타데이터 서버 동기화"""
     conn = get_db_connection()
@@ -300,7 +300,7 @@ def fetch_redmine_metadata():
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def get_redmine_metadata():
     """캐시된 메타데이터 조회 (트래커, 상태, 우선순위, 유형별 상태 매핑)"""
     conn = get_db_connection()
@@ -318,7 +318,7 @@ def get_redmine_metadata():
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def get_redmine_tracker_status_map():
     """유형(Tracker)별 사용 가능한 상태(Status) ID 목록 매핑 조회"""
     conn = get_db_connection()
@@ -333,7 +333,7 @@ def get_redmine_tracker_status_map():
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def fetch_redmine_projects():
     """참여 중인 전체 프로젝트 목록 서버 동기화 (100건 초과 페이지네이션 지원)"""
     conn = get_db_connection()
@@ -391,7 +391,7 @@ def fetch_redmine_projects():
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def get_redmine_projects():
     """캐시된 프로젝트 목록 조회 (즐겨찾기/주요 프로젝트 최우선 정렬)"""
     conn = get_db_connection()
@@ -409,7 +409,7 @@ def get_redmine_projects():
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def toggle_redmine_project_favorite(project_id: int, is_favorite=None):
     """특정 프로젝트의 즐겨찾기(주요 관심 프로젝트) 상태 토글"""
     conn = get_db_connection()
@@ -437,7 +437,7 @@ def toggle_redmine_project_favorite(project_id: int, is_favorite=None):
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def set_redmine_favorite_projects(project_ids: list):
     """주요 관심 프로젝트 ID 목록 일괄 설정"""
     conn = get_db_connection()
@@ -459,7 +459,7 @@ def set_redmine_favorite_projects(project_ids: list):
 # 3. 일감 (Issues) CRUD & 캐시
 # ==========================================
 
-@eel.expose
+@rpc.expose
 def sync_redmine_issues(project_id: int = None, limit: int = None, scope: str = None):
     """
     서버로부터 일감 목록 동기화 (100건 초과 페이지네이션 및 Bulk Upsert 지원)
@@ -608,7 +608,7 @@ def sync_redmine_issues(project_id: int = None, limit: int = None, scope: str = 
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def get_redmine_issues(filter_my: bool = False, project_id=None, status_id=None, 
                        tracker_id=None, priority_id=None, search_query: str = None,
                        assignee: str = None, due_today: bool = False, fav_projects_only: bool = False,
@@ -740,7 +740,7 @@ def get_redmine_issues(filter_my: bool = False, project_id=None, status_id=None,
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def get_redmine_issue_detail(issue_id: int, refresh_from_server: bool = True):
     """
     일감 상세 정보 및 변경 이력(Journals), 첨부파일 조회
@@ -821,7 +821,7 @@ def get_redmine_issue_detail(issue_id: int, refresh_from_server: bool = True):
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def get_redmine_project_members(project_id: int, *args, **kwargs):
     """
     프로젝트 멤버/그룹 목록 조회 (100건 초과 페이지네이션 지원)
@@ -870,7 +870,7 @@ def get_redmine_project_members(project_id: int, *args, **kwargs):
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def update_redmine_issue(issue_id: int, status_id=None, done_ratio=None, 
                          notes: str = None, priority_id=None, assigned_to_id=None,
                          tracker_id=None, due_date: str = None, start_date: str = None,
@@ -932,7 +932,7 @@ def update_redmine_issue(issue_id: int, status_id=None, done_ratio=None,
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def create_redmine_issue(project_id: int, subject: str, description: str = "", tracker_id: int = None,
                          status_id: int = None, priority_id: int = None, assigned_to_id: int = None, 
                          due_date: str = None, done_ratio: int = 0):
@@ -991,7 +991,7 @@ def create_redmine_issue(project_id: int, subject: str, description: str = "", t
 # 4. 위키 (Wiki) CRUD & 캐시
 # ==========================================
 
-@eel.expose
+@rpc.expose
 def fetch_project_wikis(project_id_or_ident: str):
     """프로젝트 위키 목차 목록 조회 (GET /projects/{project_id}/wiki/index.json)"""
     conn = get_db_connection()
@@ -1036,7 +1036,7 @@ def fetch_project_wikis(project_id_or_ident: str):
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def get_redmine_wikis(project_id_or_ident: str):
     """캐시된 위키 목록 조회"""
     conn = get_db_connection()
@@ -1055,7 +1055,7 @@ def get_redmine_wikis(project_id_or_ident: str):
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def get_redmine_wiki_detail(project_id_or_ident: str, title: str, refresh_from_server: bool = True):
     """위키 본문 내용 및 메타데이터 조회 (GET /projects/{project_id}/wiki/{title}.json)"""
     conn = get_db_connection()
@@ -1110,7 +1110,7 @@ def get_redmine_wiki_detail(project_id_or_ident: str, title: str, refresh_from_s
         conn.close()
 
 
-@eel.expose
+@rpc.expose
 def save_redmine_wiki_page(project_id_or_ident: str, title: str, text: str, comments: str = ""):
     """위키 문서 작성 / 수정 (PUT /projects/{project_id}/wiki/{title}.json)"""
     conn = get_db_connection()
@@ -1146,7 +1146,7 @@ def save_redmine_wiki_page(project_id_or_ident: str, title: str, text: str, comm
 # 5. 종합 동기화 & 백그라운드 변경 감지
 # ==========================================
 
-@eel.expose
+@rpc.expose
 def sync_redmine_all(force: bool = False):
     """
     프로젝트, 메타데이터, 내 일감 일괄 동기화
@@ -1166,7 +1166,7 @@ def sync_redmine_all(force: bool = False):
     }
 
 
-@eel.expose
+@rpc.expose
 def check_redmine_updates_for_notification(last_check_iso: str = None):
     """
     백그라운드에서 내게 할당된 새 일감 또는 최근 변경 일감 감지 (트레이 알림용)

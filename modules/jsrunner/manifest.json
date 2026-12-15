@@ -1,0 +1,30 @@
+{
+  "id": "jsrunner",
+  "label": "JS 실행기",
+  "icon": "🧪",
+  "description": "브라우저 샌드박스 JavaScript 실행기. 백엔드 서비스가 없다.",
+  "group": "main",
+  "core": false,
+  "default_enabled": true,
+  "order": 130,
+  "depends": [],
+  "optional_depends": [],
+  "backend": {
+    "services": []
+  },
+  "frontend": {
+    "tab": "jsrunner",
+    "scripts": [
+      "js_runner.js"
+    ],
+    "panel": "modules/jsrunner/panel.html",
+    "modals": null,
+    "events": [],
+    "nav": {
+      "label": "JS 실행기"
+    }
+  },
+  "widget_tab": null,
+  "packages": [],
+  "backup": []
+}

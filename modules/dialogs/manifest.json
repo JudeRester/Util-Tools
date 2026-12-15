@@ -1,0 +1,27 @@
+{
+  "id": "dialogs",
+  "label": "파일 대화상자",
+  "icon": "📂",
+  "description": "폴더/파일 선택 대화상자 RPC. 바로가기와 음성 전사가 사용한다.",
+  "group": null,
+  "core": true,
+  "default_enabled": true,
+  "order": 30,
+  "depends": [],
+  "optional_depends": [],
+  "backend": {
+    "services": [
+      "services.dialog_service"
+    ]
+  },
+  "frontend": {
+    "tab": null,
+    "scripts": [],
+    "panel": null,
+    "modals": null,
+    "events": []
+  },
+  "widget_tab": null,
+  "packages": [],
+  "backup": []
+}

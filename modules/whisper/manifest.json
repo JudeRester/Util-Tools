@@ -1,0 +1,44 @@
+{
+  "id": "whisper",
+  "label": "음성 전사 & 화자 분리",
+  "icon": "🎙️",
+  "description": "faster-whisper STT와 sherpa-onnx 화자 분리.",
+  "group": "viewer",
+  "core": false,
+  "default_enabled": true,
+  "order": 350,
+  "depends": [
+    "dialogs"
+  ],
+  "optional_depends": [],
+  "backend": {
+    "services": [
+      "services.whisper_service"
+    ]
+  },
+  "frontend": {
+    "tab": "whisper",
+    "scripts": [
+      "whisper.js"
+    ],
+    "panel": "modules/whisper/panel.html",
+    "modals": "modules/whisper/modals.html",
+    "events": [
+      "on_whisper_progress",
+      "on_diarization_model_download_progress"
+    ],
+    "nav": {
+      "title": "음성 전사 & 화자 분리",
+      "desc": "faster-whisper STT & sherpa 화자 분리",
+      "trigger_label": "음성 전사"
+    }
+  },
+  "widget_tab": null,
+  "packages": [
+    "av",
+    "ctranslate2",
+    "faster_whisper",
+    "sherpa_onnx"
+  ],
+  "backup": []
+}
