@@ -21,68 +21,20 @@ base_dir = APP_DIR
 # ==========================================
 # 데이터 모듈 확장성 레지스트리 (Data Module Registry)
 # ==========================================
-DATA_REGISTRY = {
-    "shortcuts": {
-        "label": "폴더 바로가기",
-        "icon": "📁",
-        "type": "sqlite",
-        "table": "shortcuts"
-    },
-    "quick_launch": {
-        "label": "빠른 실행",
-        "icon": "⚡",
-        "type": "sqlite",
-        "table": "quick_launch"
-    },
-    "generators": {
-        "label": "데이터 생성기",
-        "icon": "🔢",
-        "type": "sqlite",
-        "table": "generators"
-    },
-    "notes": {
-        "label": "빠른 메모",
-        "icon": "📝",
-        "type": "sqlite",
-        "table": "notes"
-    },
-    "diagrams": {
-        "label": "Mermaid 다이어그램",
-        "icon": "📊",
-        "type": "sqlite",
-        "table": "diagrams"
-    },
-    "emails": {
-        "label": "이메일 아카이브",
-        "icon": "📧",
-        "type": "sqlite",
-        "table": "emails"
-    },
-    "mock_templates": {
-        "label": "모의 데이터 양식",
-        "icon": "🎲",
-        "type": "sqlite",
-        "table": "mock_templates"
-    },
-    "calendar": {
-        "label": "달력 & 일정 구독",
-        "icon": "📅",
-        "type": "json",
-        "filename": "calendar_config.json"
-    },
-    "settings": {
-        "label": "앱 설정 & UI 레이아웃",
-        "icon": "⚙️",
-        "type": "json",
-        "filename": "app_settings.json"
-    },
-    "redmine_config": {
-        "label": "Redmine 연동 설정",
-        "icon": "🦊",
-        "type": "sqlite",
-        "table": "redmine_config"
-    }
-}
+# 백업 대상은 각 모듈의 매니페스트(modules/<id>/manifest.json 의 "backup")에서 온다.
+# 활성 모듈의 항목만 포함하므로 비활성 모듈의 데이터는 내보내기 대상이 아니다. (비활성 모듈의 데이터는 삭제하지 않는다.)
+# 복원 쿼리는 테이블 스키마와 함께 db_service 중심으로 유지되어 이 파일의 _execute_restore_payload 에 있다.
+def _data_registry():
+    """활성 모듈의 매니페스트에서 만든 백업 대상 레지스트리 {key: meta}."""
+    import core.modules as module_loader
+    return module_loader.load_modules().backup_registry()
+
+
+def __getattr__(name):
+    """하위 호환: services.backup_service.DATA_REGISTRY 접근은 현재 레지스트리를 반환한다."""
+    if name == "DATA_REGISTRY":
+        return _data_registry()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _read_json_file(file_path):
@@ -122,7 +74,7 @@ def get_registered_backup_modules():
     except Exception:
         conn = None
 
-    for key, meta in DATA_REGISTRY.items():
+    for key, meta in _data_registry().items():
         count = 0
         exists = False
 
@@ -169,8 +121,9 @@ def get_registered_backup_modules():
 
 def _build_export_payload(selected_keys):
     """선택된 모듈들의 데이터를 추출하여 통합 딕셔너리 생성"""
+    registry = _data_registry()
     if not selected_keys:
-        selected_keys = list(DATA_REGISTRY.keys())
+        selected_keys = list(registry.keys())
 
     export_payload = {
         "app": "Utility-Toolkit",
@@ -182,9 +135,9 @@ def _build_export_payload(selected_keys):
     conn = get_db_connection()
     try:
         for key in selected_keys:
-            if key not in DATA_REGISTRY:
+            if key not in registry:
                 continue
-            meta = DATA_REGISTRY[key]
+            meta = registry[key]
 
             if meta.get("type") == "sqlite":
                 table = meta["table"]
@@ -249,7 +202,7 @@ def export_toolkit_to_file(selected_keys=None, preferred_format="json"):
     try:
 
         if not selected_keys:
-            selected_keys = list(DATA_REGISTRY.keys())
+            selected_keys = list(_data_registry().keys())
 
         now_str = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
         default_name = f"utility-toolkit-backup-{now_str}.json"
@@ -351,9 +304,10 @@ def pick_backup_file_and_get_summary():
             return {"status": "error", "message": "백업 파일 내에 복원 가능한 데이터 모듈이 없습니다."}
 
         # 브라우저 UI 표시용 가벼운 요약 메타데이터 생성 (대용량 레코드 본문은 전송하지 않음!)
+        registry = _data_registry()
         modules_summary = []
         for key, val in incoming_data.items():
-            reg_meta = DATA_REGISTRY.get(key, {"label": key, "icon": "📦"})
+            reg_meta = registry.get(key, {"label": key, "icon": "📦"})
             count_str = ""
             if isinstance(val, list):
                 count_str = f"{len(val)}개 항목"
@@ -370,7 +324,7 @@ def pick_backup_file_and_get_summary():
                 "label": reg_meta.get("label", key),
                 "icon": reg_meta.get("icon", "📦"),
                 "count_str": count_str,
-                "exists_in_registry": key in DATA_REGISTRY
+                "exists_in_registry": key in registry
             })
 
         core.logger.log_info("Backup", f"백업 파일 로드 및 분석 완료 ({len(modules_summary)}개 모듈, {size_str}) -> {file_name}")
@@ -399,12 +353,13 @@ def _execute_restore_payload(incoming_data, selected_keys=None, mode="replace"):
     restored_keys = []
     errors = []
 
+    registry = _data_registry()
     conn = get_db_connection()
     try:
         for key in selected_keys:
-            if key not in incoming_data or key not in DATA_REGISTRY:
+            if key not in incoming_data or key not in registry:
                 continue
-            meta = DATA_REGISTRY[key]
+            meta = registry[key]
             new_data = incoming_data[key]
 
             try:

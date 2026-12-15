@@ -28,6 +28,23 @@
     "events": []
   },
   "widget_tab": "launch",
-  "backup_keys": [],
-  "packages": []
+  "packages": [],
+  "backup": [
+    {
+      "key": "shortcuts",
+      "order": 10,
+      "label": "폴더 바로가기",
+      "icon": "📁",
+      "type": "sqlite",
+      "table": "shortcuts"
+    },
+    {
+      "key": "quick_launch",
+      "order": 20,
+      "label": "빠른 실행",
+      "icon": "⚡",
+      "type": "sqlite",
+      "table": "quick_launch"
+    }
+  ]
 }

@@ -62,6 +62,34 @@ class TestParseManifest(unittest.TestCase):
         self.assertTrue(errors)
 
 
+class TestBackupEntries(unittest.TestCase):
+    def test_valid_entries_are_kept(self):
+        parsed, errors = M.parse_manifest({
+            "id": "x", "label": "X",
+            "backup": [{"key": "a", "label": "A", "type": "sqlite", "table": "t", "order": 5},
+                       {"key": "b", "label": "B", "type": "json", "filename": "b.json"}],
+        }, "x")
+        self.assertEqual(errors, [])
+        self.assertEqual([b["key"] for b in parsed.backup], ["a", "b"])
+
+    def test_invalid_entries_are_reported(self):
+        _, errors = M.parse_manifest({"id": "x", "label": "X", "backup": [
+            {"label": "no key", "type": "sqlite", "table": "t"},
+            {"key": "k", "label": "L", "type": "csv"},
+            {"key": "s", "label": "L", "type": "sqlite"},
+            {"key": "j", "label": "L", "type": "json"},
+            {"key": "o", "label": "L", "type": "json", "filename": "f", "order": "1"},
+            "text",
+        ]}, "x")
+        joined = "\n".join(errors)
+        for needle in ("backup[0].key", "backup[1].type", "backup[2].table", "backup[3].filename", "backup[4].order", "backup[5]"):
+            self.assertIn(needle, joined)
+
+    def test_backup_must_be_a_list(self):
+        _, errors = M.parse_manifest({"id": "x", "label": "X", "backup": {"key": "a"}}, "x")
+        self.assertTrue(any("'backup'" in e for e in errors))
+
+
 class TestSortAndResolve(unittest.TestCase):
     def test_dependencies_come_first_and_core_before_features(self):
         specs = {s.id: s for s in (
@@ -266,6 +294,33 @@ class TestLoading(LoaderTestCase):
         self.assertNotIn("needs_weird", registry.specs)
         self.assertIn("needs_weird", registry.invalid)
 
+    def test_backup_registry_uses_only_enabled_modules_sorted_by_entry_order(self):
+        w = self.world
+        w.manifest("database", [], core=True, order=1)
+        w.manifest("alpha", [], order=10, backup=[
+            {"key": "late", "label": "L", "type": "sqlite", "table": "late", "order": 90},
+            {"key": "dup", "label": "from alpha", "type": "sqlite", "table": "a", "order": 50}])
+        w.manifest("beta", [], order=20, backup=[
+            {"key": "early", "label": "E", "type": "json", "filename": "e.json", "order": 10},
+            {"key": "dup", "label": "from beta", "type": "sqlite", "table": "b", "order": 50}])
+        w.manifest("gamma", [], order=30, backup=[{"key": "gone", "label": "G", "type": "sqlite", "table": "g"}])
+        registry = M.build_registry(w.modules_dir, overrides={"gamma": False}).load()
+        backup = registry.backup_registry()
+        self.assertEqual(list(backup), ["early", "dup", "late"])
+        self.assertEqual(backup["dup"]["label"], "from alpha")  # 중복 key 는 먼저 온 모듈 우선
+        self.assertEqual(backup["early"]["module"], "beta")
+        self.assertEqual(backup["early"]["filename"], "e.json")
+        self.assertNotIn("order", backup["early"])
+        self.assertNotIn("gone", backup)
+
+    def test_failed_module_is_excluded_from_backup_registry(self):
+        w = self.world
+        bad = w.service("bad_svc", "import missing_package_xyz\n")
+        w.manifest("database", [], core=True, order=1)
+        w.manifest("broken", [bad], order=10, backup=[{"key": "k", "label": "K", "type": "sqlite", "table": "k"}])
+        registry = M.build_registry(w.modules_dir, overrides={}).load()
+        self.assertEqual(registry.backup_registry(), {})
+
     def test_describe_reports_state_for_the_settings_ui(self):
         self.basic_world()
         registry = M.build_registry(self.world.modules_dir, overrides={"feature": False}).load()
@@ -340,6 +395,10 @@ class TestRepositoryManifests(unittest.TestCase):
             handlers = set(json.load(f)["contract"]["js_handlers"])
         declared = {e for s in self.specs.values() for e in s.frontend.get("events", [])}
         self.assertEqual(declared, handlers - {"on_backend_log"})  # on_backend_log 는 셸(console.js)이 처리
+
+    def test_backup_keys_are_unique_across_modules(self):
+        keys = [b["key"] for s in self.specs.values() for b in s.backup]
+        self.assertEqual(len(keys), len(set(keys)))
 
     def test_core_modules_are_the_expected_set(self):
         core = {m for m, s in self.specs.items() if s.core}

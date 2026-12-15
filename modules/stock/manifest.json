@@ -22,8 +22,8 @@
     "events": []
   },
   "widget_tab": "stock",
-  "backup_keys": [],
   "packages": [
     "websocket"
-  ]
+  ],
+  "backup": []
 }

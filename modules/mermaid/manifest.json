@@ -26,6 +26,15 @@
     "events": []
   },
   "widget_tab": null,
-  "backup_keys": [],
-  "packages": []
+  "packages": [],
+  "backup": [
+    {
+      "key": "diagrams",
+      "order": 50,
+      "label": "Mermaid 다이어그램",
+      "icon": "📊",
+      "type": "sqlite",
+      "table": "diagrams"
+    }
+  ]
 }

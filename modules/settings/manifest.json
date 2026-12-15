@@ -22,6 +22,15 @@
     "events": []
   },
   "widget_tab": null,
-  "backup_keys": [],
-  "packages": []
+  "packages": [],
+  "backup": [
+    {
+      "key": "settings",
+      "order": 90,
+      "label": "앱 설정 & UI 레이아웃",
+      "icon": "⚙️",
+      "type": "json",
+      "filename": "app_settings.json"
+    }
+  ]
 }

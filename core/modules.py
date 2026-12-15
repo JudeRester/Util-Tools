@@ -19,7 +19,8 @@ core/modules.py - 기능 모듈 매니페스트 로더
   backend.services     임포트할 서비스 모듈 이름 목록 (예: ["services.notes_service"])
   frontend             {tab, scripts[], panel, modals, events[]} (프론트 모듈 로더가 사용)
   widget_tab           위젯 탭 id 또는 null
-  backup_keys          이 모듈이 백업에 기여하는 데이터 키 목록
+  backup               백업 대상 목록. 항목: {key, label, icon, type(sqlite|json), table|filename, order}
+                       활성 모듈의 항목만 services/backup_service 의 DATA_REGISTRY 가 된다
   packages             배포 빌드에서 필요한 외부 패키지 이름 목록
 
 오류 처리:
@@ -66,7 +67,7 @@ class ModuleSpec:
     services: Tuple[str, ...] = ()
     frontend: Dict[str, Any] = field(default_factory=dict)
     widget_tab: Optional[str] = None
-    backup_keys: Tuple[str, ...] = ()
+    backup: Tuple[Dict[str, Any], ...] = ()
     packages: Tuple[str, ...] = ()
     path: str = ""
 
@@ -81,6 +82,36 @@ def _str_list(value: Any, field_name: str, errors: List[str]) -> Tuple[str, ...]
         errors.append(f"'{field_name}' 는 문자열 목록이어야 합니다")
         return ()
     return tuple(value)
+
+
+def _parse_backup(value: Any, errors: List[str]) -> Tuple[Dict[str, Any], ...]:
+    if value is None:
+        return ()
+    if not isinstance(value, list):
+        errors.append("'backup' 은 객체 목록이어야 합니다")
+        return ()
+    entries: List[Dict[str, Any]] = []
+    for index, item in enumerate(value):
+        prefix = f"backup[{index}]"
+        if not isinstance(item, dict):
+            errors.append(f"{prefix} 는 객체여야 합니다")
+            continue
+        key, kind = item.get("key"), item.get("type")
+        if not isinstance(key, str) or not key:
+            errors.append(f"{prefix}.key 가 필요합니다")
+        if not isinstance(item.get("label"), str) or not item.get("label"):
+            errors.append(f"{prefix}.label 이 필요합니다")
+        if kind not in ("sqlite", "json"):
+            errors.append(f"{prefix}.type 은 sqlite 또는 json 이어야 합니다")
+        elif kind == "sqlite" and not isinstance(item.get("table"), str):
+            errors.append(f"{prefix}.table 이 필요합니다")
+        elif kind == "json" and not isinstance(item.get("filename"), str):
+            errors.append(f"{prefix}.filename 이 필요합니다")
+        order = item.get("order", 100)
+        if not isinstance(order, int) or isinstance(order, bool):
+            errors.append(f"{prefix}.order 는 정수여야 합니다")
+        entries.append(dict(item))
+    return tuple(entries)
 
 
 def parse_manifest(data: Any, expected_id: str, path: str = "") -> Tuple[Optional[ModuleSpec], List[str]]:
@@ -123,7 +154,7 @@ def parse_manifest(data: Any, expected_id: str, path: str = "") -> Tuple[Optiona
     depends = _str_list(data.get("depends"), "depends", errors)
     optional = _str_list(data.get("optional_depends"), "optional_depends", errors)
     services = _str_list(backend.get("services"), "backend.services", errors)
-    backup_keys = _str_list(data.get("backup_keys"), "backup_keys", errors)
+    backup = _parse_backup(data.get("backup"), errors)
     packages = _str_list(data.get("packages"), "packages", errors)
     if module_id in depends:
         errors.append("자기 자신에 의존할 수 없습니다")
@@ -134,7 +165,7 @@ def parse_manifest(data: Any, expected_id: str, path: str = "") -> Tuple[Optiona
         id=module_id, label=label, icon=str(data.get("icon", "")), description=str(data.get("description", "")),
         group=group, core=bool(data.get("core", False)), default_enabled=bool(data.get("default_enabled", True)),
         order=order, depends=depends, optional_depends=optional, services=services, frontend=frontend,
-        widget_tab=widget_tab, backup_keys=backup_keys, packages=packages, path=path,
+        widget_tab=widget_tab, backup=backup, packages=packages, path=path,
     ), []
 
 
@@ -302,6 +333,27 @@ class ModuleRegistry:
 
     def dependents_of(self, module_id: str) -> List[str]:
         return [m for m in self.order if module_id in self.specs[m].depends]
+
+    def backup_registry(self) -> Dict[str, Dict[str, Any]]:
+        """활성 모듈의 백업 대상을 {key: meta} 로 반환한다 (entry.order, key 순). 비활성/실패 모듈은 제외한다.
+
+        meta 는 label, icon, type, table|filename 과 소속 module 을 포함한다. 같은 key 가 중복되면 먼저 온 항목만 사용한다.
+        """
+        entries = []
+        for module_id in self.order:
+            if not self.is_enabled(module_id):
+                continue
+            for item in self.specs[module_id].backup:
+                entries.append((item.get("order", 100), item["key"], module_id, item))
+        registry: Dict[str, Dict[str, Any]] = {}
+        for _order, key, module_id, item in sorted(entries, key=lambda x: (x[0], x[1])):
+            if key in registry:
+                continue
+            meta = {k: v for k, v in item.items() if k not in ("key", "order")}
+            meta.setdefault("icon", "")
+            meta["module"] = module_id
+            registry[key] = meta
+        return registry
 
     def describe(self) -> List[Dict[str, Any]]:
         """설정 화면과 프론트 모듈 로더가 쓰는 모듈 목록."""

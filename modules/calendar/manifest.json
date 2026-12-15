@@ -26,6 +26,15 @@
     ]
   },
   "widget_tab": null,
-  "backup_keys": [],
-  "packages": []
+  "packages": [],
+  "backup": [
+    {
+      "key": "calendar",
+      "order": 80,
+      "label": "달력 & 일정 구독",
+      "icon": "📅",
+      "type": "json",
+      "filename": "calendar_config.json"
+    }
+  ]
 }

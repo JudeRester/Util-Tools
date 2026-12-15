@@ -24,6 +24,15 @@
     "events": []
   },
   "widget_tab": "memo",
-  "backup_keys": [],
-  "packages": []
+  "packages": [],
+  "backup": [
+    {
+      "key": "notes",
+      "order": 40,
+      "label": "빠른 메모",
+      "icon": "📝",
+      "type": "sqlite",
+      "table": "notes"
+    }
+  ]
 }

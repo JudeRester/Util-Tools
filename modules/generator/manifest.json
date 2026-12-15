@@ -26,6 +26,23 @@
     "events": []
   },
   "widget_tab": null,
-  "backup_keys": [],
-  "packages": []
+  "packages": [],
+  "backup": [
+    {
+      "key": "generators",
+      "order": 30,
+      "label": "데이터 생성기",
+      "icon": "🔢",
+      "type": "sqlite",
+      "table": "generators"
+    },
+    {
+      "key": "mock_templates",
+      "order": 70,
+      "label": "모의 데이터 양식",
+      "icon": "🎲",
+      "type": "sqlite",
+      "table": "mock_templates"
+    }
+  ]
 }

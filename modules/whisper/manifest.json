@@ -29,11 +29,11 @@
     ]
   },
   "widget_tab": null,
-  "backup_keys": [],
   "packages": [
     "av",
     "ctranslate2",
     "faster_whisper",
     "sherpa_onnx"
-  ]
+  ],
+  "backup": []
 }

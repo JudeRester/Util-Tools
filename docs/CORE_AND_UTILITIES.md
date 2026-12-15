@@ -160,6 +160,7 @@ env_isolation.bootstrap()
 - **비활성 모듈의 RPC**: 서비스를 임포트하지 않고 AST로 `@rpc.expose` 함수 이름을 읽어, `{"status": "error", "success": false, "code": "module_disabled", "module": "<id>"}`를 반환하는 스텁으로 등록한다. 프론트엔드의 호출이 JS `TypeError`가 아니라 오류 응답을 받는다.
 - **초기화/종료 순서**: `core.lifecycle`의 `init_services()`/`shutdown_services()`가 로더가 로드한 서비스 순서를 쓴다(코어 먼저, 의존성 순서, 같은 순위는 `order`와 id 순). 종료는 역순이다.
 - **`describe()`**: 로드 결과를 `{id, label, state(enabled/disabled/failed), reason, depends, dependents, ...}`로 반환한다. 프론트 모듈 로더와 기능 관리 화면이 사용할 예정이다.
+- **백업 대상**: 각 매니페스트의 `backup` 항목(`key`, `label`, `icon`, `type`(`sqlite`/`json`), `table` 또는 `filename`, `order`)이 `services/backup_service.py`의 백업 대상 레지스트리(`DATA_REGISTRY`)가 된다. 활성 모듈의 항목만 포함하므로 비활성 모듈의 키는 내보내기 목록과 복원 대상에서 빠지고, 백업 파일을 불러올 때 `exists_in_registry: false`로 표시된다. 비활성 모듈의 데이터는 삭제하지 않는다. 복원용 `INSERT` 쿼리는 테이블 스키마와 함께 중앙(`backup_service`/`db_service`)에 남아 있다.
 - **배포**: `modules/`는 `UtilTools.spec`의 `datas`에 포함된다. 서비스 모듈은 문자열로 임포트되어 PyInstaller 정적 분석에 잡히지 않으므로 서비스 목록은 `hidden_imports`에 둔다.
 
 ---

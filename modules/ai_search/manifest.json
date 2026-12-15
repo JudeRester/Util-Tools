@@ -26,10 +26,10 @@
     "events": []
   },
   "widget_tab": null,
-  "backup_keys": [],
   "packages": [
     "onnxruntime",
     "tokenizers",
     "numpy"
-  ]
+  ],
+  "backup": []
 }
