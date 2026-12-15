@@ -14,7 +14,7 @@ core.logger.setup_logger()
 # 1. Eel 초기화
 rpc.init(WEB_DIR)
 
-# 2. 백엔드 서비스 모듈 등록 (@eel.expose 함수들 바인딩)
+# 2. 백엔드 서비스 모듈 등록 (@rpc.expose 함수들 바인딩)
 import services.db_service
 import services.system_service
 import services.shortcuts_service
