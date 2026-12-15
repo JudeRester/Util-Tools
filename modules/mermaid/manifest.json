@@ -1,0 +1,31 @@
+{
+  "id": "mermaid",
+  "label": "다이어그램",
+  "icon": "📊",
+  "description": "Mermaid 다이어그램 편집과 저장.",
+  "group": "viewer",
+  "core": false,
+  "default_enabled": true,
+  "order": 330,
+  "depends": [],
+  "optional_depends": [],
+  "backend": {
+    "services": [
+      "services.diagram_service"
+    ]
+  },
+  "frontend": {
+    "tab": "mermaid",
+    "scripts": [
+      "mermaid.min.js",
+      "mermaid_templates.js",
+      "mermaid_diagram.js"
+    ],
+    "panel": null,
+    "modals": null,
+    "events": []
+  },
+  "widget_tab": null,
+  "backup_keys": [],
+  "packages": []
+}

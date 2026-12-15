@@ -1,0 +1,35 @@
+{
+  "id": "ai_search",
+  "label": "AI 의미 검색",
+  "icon": "🔎",
+  "description": "이메일 의미 검색(로컬 임베딩 모델).",
+  "group": null,
+  "core": false,
+  "default_enabled": true,
+  "order": 240,
+  "depends": [
+    "emails"
+  ],
+  "optional_depends": [],
+  "backend": {
+    "services": [
+      "services.ai_search_service"
+    ]
+  },
+  "frontend": {
+    "tab": null,
+    "scripts": [
+      "ai_search.js"
+    ],
+    "panel": null,
+    "modals": null,
+    "events": []
+  },
+  "widget_tab": null,
+  "backup_keys": [],
+  "packages": [
+    "onnxruntime",
+    "tokenizers",
+    "numpy"
+  ]
+}

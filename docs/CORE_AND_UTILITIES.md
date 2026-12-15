@@ -143,6 +143,25 @@ env_isolation.bootstrap()
 - 적용 범위는 10개 서비스(`backup`, `csv`, `dialog`, `diff`, `email`, `image`, `markdown`, `mock_data`, `ocr`, `qr`)의 23곳이다.
 - 백엔드는 `dialogs.set_backend()`로 교체한다. 현재는 호출한 스레드에서 숨김 최상위 `Tk` 루트를 만들고 항상 파괴하는 `TkinterBackend`만 있다. WebView2 전환(Task 17)에서 PoC 결과에 따라 다른 백엔드를 추가한다.
 
+### 1-10. 기능 모듈 매니페스트와 로더 (`modules/*/manifest.json`, `core/modules.py`)
+- **구조**: 각 기능은 `modules/<id>/manifest.json`으로 자신을 기술한다. 로더(`core.modules.load_modules()`)가 매니페스트와 `app_settings.json`의 `"modules"` 맵을 읽어 활성 모듈을 결정하고, 의존성 순서대로 백엔드 서비스를 임포트한다. `main.py`의 정적 `import services.*` 24줄은 로더 호출로 대체되었다.
+- **분류**: 코어 5개(`database`, `settings`, `dialogs`, `system`, `backup`)는 항상 로드되고 비활성화할 수 없다. 기능 모듈 17개는 설정으로 끌 수 있다.
+
+| 그룹 | 모듈 |
+|---|---|
+| 주 탭 | `launch`, `generator`(데이터 생성과 Mock Data Studio), `jsrunner`(백엔드 없음), `notes` |
+| 워크스페이스 | `redmine`, `calendar`, `emails`, `ai_search` |
+| 뷰어 | `csv`, `markdown`, `mermaid`, `slicer`, `whisper`, `ocr`, `diff`, `qr` |
+| 위젯 | `stock` |
+
+- **설정 예**: `app_settings.json`에 `{"modules": {"whisper": false, "ocr": false}}`를 두면 두 모듈의 서비스와 해당 패키지(`av`, `ctranslate2`, `winocr` 등)가 로드되지 않는다. 항목이 없으면 매니페스트의 `default_enabled`(기본 true)를 따른다. 변경은 재시작 후 적용된다.
+- **의존성**: `depends`의 모듈이 비활성이면 그 모듈에 의존하는 모듈도 비활성이 된다(예: `emails`를 끄면 `ai_search`도 꺼진다). `optional_depends`는 로드 순서와 활성 여부에 영향을 주지 않는다. 순환이나 알 수 없는 의존 모듈은 오류다.
+- **오류 처리**: 코어 모듈의 매니페스트 오류나 임포트 실패는 앱을 시작하지 않는다. 기능 모듈은 오류를 기록하고 건너뛰며, 그 모듈에 의존하는 모듈도 건너뛴다. 임포트 실패(예: `winrt` 미설치)가 앱 전체를 막지 않는다.
+- **비활성 모듈의 RPC**: 서비스를 임포트하지 않고 AST로 `@rpc.expose` 함수 이름을 읽어, `{"status": "error", "success": false, "code": "module_disabled", "module": "<id>"}`를 반환하는 스텁으로 등록한다. 프론트엔드의 호출이 JS `TypeError`가 아니라 오류 응답을 받는다.
+- **초기화/종료 순서**: `core.lifecycle`의 `init_services()`/`shutdown_services()`가 로더가 로드한 서비스 순서를 쓴다(코어 먼저, 의존성 순서, 같은 순위는 `order`와 id 순). 종료는 역순이다.
+- **`describe()`**: 로드 결과를 `{id, label, state(enabled/disabled/failed), reason, depends, dependents, ...}`로 반환한다. 프론트 모듈 로더와 기능 관리 화면이 사용할 예정이다.
+- **배포**: `modules/`는 `UtilTools.spec`의 `datas`에 포함된다. 서비스 모듈은 문자열로 임포트되어 PyInstaller 정적 분석에 잡히지 않으므로 서비스 목록은 `hidden_imports`에 둔다.
+
 ---
 
 ## 2. ⚡ 메모리 최적화 및 유휴 자원 자동 회수 엔진

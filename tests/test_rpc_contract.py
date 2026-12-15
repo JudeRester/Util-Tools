@@ -135,6 +135,16 @@ class TestCollector(unittest.TestCase):
         self.assertEqual(contract["python_exposed"], {})
         self.assertEqual(contract["python_pushes"], {})
 
+    def test_module_loader_dynamic_stub_registration_is_not_scanned(self):
+        _write(self.root, "core/modules.py", """
+            from core import rpc
+
+            def register(names):
+                for name in names:
+                    rpc.expose(name)(lambda *a, **k: None)
+        """)
+        self.assertEqual(rc.collect_contract(self.root)["python_exposed"], {})
+
     def test_other_core_files_are_scanned(self):
         _write(self.root, "core/logger.py", """
             from core import rpc

@@ -1,0 +1,29 @@
+{
+  "id": "redmine",
+  "label": "Redmine",
+  "icon": "🦊",
+  "description": "Redmine 일감과 위키 열람.",
+  "group": "workspace",
+  "core": false,
+  "default_enabled": true,
+  "order": 210,
+  "depends": [],
+  "optional_depends": [],
+  "backend": {
+    "services": [
+      "services.redmine_service"
+    ]
+  },
+  "frontend": {
+    "tab": "redmine",
+    "scripts": [
+      "redmine.js"
+    ],
+    "panel": null,
+    "modals": null,
+    "events": []
+  },
+  "widget_tab": null,
+  "backup_keys": [],
+  "packages": []
+}

@@ -1,0 +1,31 @@
+{
+  "id": "calendar",
+  "label": "달력 & 일정",
+  "icon": "📅",
+  "description": "iCal 구독 일정과 알림.",
+  "group": "workspace",
+  "core": false,
+  "default_enabled": true,
+  "order": 220,
+  "depends": [],
+  "optional_depends": [],
+  "backend": {
+    "services": [
+      "services.calendar_service"
+    ]
+  },
+  "frontend": {
+    "tab": "calendar",
+    "scripts": [
+      "calendar.js"
+    ],
+    "panel": null,
+    "modals": null,
+    "events": [
+      "on_calendar_reminder_triggered"
+    ]
+  },
+  "widget_tab": null,
+  "backup_keys": [],
+  "packages": []
+}

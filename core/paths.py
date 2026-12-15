@@ -79,6 +79,7 @@ WEB_DIR = os.path.join(BUNDLE_DIR, "web")
 MODELS_DIR = os.path.join(BUNDLE_DIR, "models", "multilingual-e5-small")
 ICON_PATH = os.path.join(BUNDLE_DIR, "utiltools.ico")
 TEMPLATES_DIR = os.path.join(BUNDLE_DIR, "templates")
+MODULES_DIR = os.path.join(BUNDLE_DIR, "modules")
 
 # 3. 쓰기 가능한 런타임 사용자 데이터 경로
 DATA_DIR = os.path.join(APP_DIR, "data")

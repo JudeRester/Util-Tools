@@ -1,0 +1,29 @@
+{
+  "id": "system",
+  "label": "시스템 & 네트워크",
+  "icon": "🖥️",
+  "description": "시스템 정보, 네트워크 도구, 앱 재시작/종료.",
+  "group": "main",
+  "core": true,
+  "default_enabled": true,
+  "order": 40,
+  "depends": [],
+  "optional_depends": [],
+  "backend": {
+    "services": [
+      "services.system_service"
+    ]
+  },
+  "frontend": {
+    "tab": "system",
+    "scripts": [
+      "system.js"
+    ],
+    "panel": null,
+    "modals": null,
+    "events": []
+  },
+  "widget_tab": "system",
+  "backup_keys": [],
+  "packages": []
+}

@@ -1,0 +1,29 @@
+{
+  "id": "slicer",
+  "label": "이미지 슬라이서",
+  "icon": "✂️",
+  "description": "이미지 분할과 ZIP 저장.",
+  "group": "viewer",
+  "core": false,
+  "default_enabled": true,
+  "order": 340,
+  "depends": [],
+  "optional_depends": [],
+  "backend": {
+    "services": [
+      "services.image_service"
+    ]
+  },
+  "frontend": {
+    "tab": "slicer",
+    "scripts": [
+      "image_slicer.js"
+    ],
+    "panel": null,
+    "modals": null,
+    "events": []
+  },
+  "widget_tab": null,
+  "backup_keys": [],
+  "packages": []
+}

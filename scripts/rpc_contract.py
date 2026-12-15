@@ -100,9 +100,11 @@ def _rel(path: Path, root: Path) -> str:
     return path.relative_to(root).as_posix()
 
 
-# core.rpc 이음새 구현(core/rpc.py, core/rpc_<adapter>.py)은 RPC 표면의 '사용처'가 아니라 구현이다.
-# 내부의 eel.expose(name)(func), getattr(eel, "_websockets") 같은 코드가 공개/푸시로 오탐되므로 제외한다.
-_SEAM_FILE_RE = re.compile(r"^core/rpc(_\w+)?\.py$")
+# 이음새 구현은 RPC 표면의 '사용처'가 아니라 구현이다.
+#  - core/rpc.py, core/rpc_<adapter>.py : eel.expose(name)(func), getattr(eel, "_websockets") 같은 코드
+#  - core/modules.py : 비활성 모듈의 이름을 동적으로 읽어 rpc.expose(name)(stub) 으로 등록하는 코드
+# 이런 코드가 공개/푸시로 오탐되므로 수집에서 제외한다.
+_SEAM_FILE_RE = re.compile(r"^core/(rpc(_\w+)?|modules)\.py$")
 
 
 def _is_seam_file(rel: str) -> bool:

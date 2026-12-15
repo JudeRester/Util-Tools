@@ -1,0 +1,29 @@
+{
+  "id": "notes",
+  "label": "빠른 메모",
+  "icon": "📝",
+  "description": "카테고리별 메모.",
+  "group": "main",
+  "core": false,
+  "default_enabled": true,
+  "order": 140,
+  "depends": [],
+  "optional_depends": [],
+  "backend": {
+    "services": [
+      "services.notes_service"
+    ]
+  },
+  "frontend": {
+    "tab": "notes",
+    "scripts": [
+      "notes.js"
+    ],
+    "panel": null,
+    "modals": null,
+    "events": []
+  },
+  "widget_tab": "memo",
+  "backup_keys": [],
+  "packages": []
+}

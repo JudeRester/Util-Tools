@@ -1,0 +1,29 @@
+{
+  "id": "diff",
+  "label": "텍스트 Diff 비교",
+  "icon": "🔀",
+  "description": "텍스트/코드 차이 분석.",
+  "group": "viewer",
+  "core": false,
+  "default_enabled": true,
+  "order": 370,
+  "depends": [],
+  "optional_depends": [],
+  "backend": {
+    "services": [
+      "services.diff_service"
+    ]
+  },
+  "frontend": {
+    "tab": "diff",
+    "scripts": [
+      "diff_checker.js"
+    ],
+    "panel": null,
+    "modals": null,
+    "events": []
+  },
+  "widget_tab": null,
+  "backup_keys": [],
+  "packages": []
+}

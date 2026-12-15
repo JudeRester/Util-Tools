@@ -1,0 +1,29 @@
+{
+  "id": "csv",
+  "label": "CSV 뷰어",
+  "icon": "📋",
+  "description": "CSV/TSV 열람과 변환.",
+  "group": "viewer",
+  "core": false,
+  "default_enabled": true,
+  "order": 310,
+  "depends": [],
+  "optional_depends": [],
+  "backend": {
+    "services": [
+      "services.csv_service"
+    ]
+  },
+  "frontend": {
+    "tab": "csv",
+    "scripts": [
+      "csv_viewer.js"
+    ],
+    "panel": null,
+    "modals": null,
+    "events": []
+  },
+  "widget_tab": null,
+  "backup_keys": [],
+  "packages": []
+}

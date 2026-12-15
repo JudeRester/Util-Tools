@@ -1,0 +1,32 @@
+{
+  "id": "ocr",
+  "label": "OCR 텍스트 추출",
+  "icon": "📷",
+  "description": "Windows 네이티브 OCR.",
+  "group": "viewer",
+  "core": false,
+  "default_enabled": true,
+  "order": 360,
+  "depends": [],
+  "optional_depends": [],
+  "backend": {
+    "services": [
+      "services.ocr_service"
+    ]
+  },
+  "frontend": {
+    "tab": "ocr",
+    "scripts": [
+      "ocr.js"
+    ],
+    "panel": null,
+    "modals": null,
+    "events": []
+  },
+  "widget_tab": null,
+  "backup_keys": [],
+  "packages": [
+    "winocr",
+    "winrt"
+  ]
+}

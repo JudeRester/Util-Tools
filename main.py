@@ -8,6 +8,7 @@ from core import rpc
 from core.paths import WEB_DIR, APP_DIR, BUNDLE_DIR, BROWSER_PROFILE_DIR
 import core.logger
 import core.lifecycle
+import core.modules
 from core.single_instance import ENV_RESTARTING, RESTART_WAIT_SECONDS
 
 # 0. 백엔드 시스템 로거 초기화
@@ -16,31 +17,10 @@ core.logger.setup_logger()
 # 1. Eel 초기화
 rpc.init(WEB_DIR)
 
-# 2. 백엔드 서비스 모듈 등록 (@rpc.expose 함수들 바인딩)
-import services.db_service
-import services.system_service
-import services.shortcuts_service
-import services.quick_launch_service
-import services.generator_service
-import services.dialog_service
-import services.notes_service
-import services.calendar_service
-import services.diagram_service
-import services.settings_service
-import services.backup_service
-import services.ai_search_service
-import services.csv_service
-import services.markdown_service
-import services.email_service
-import services.mock_data_service
-import services.redmine_service
-import services.image_service
-import services.whisper_service
-import services.ocr_service
-import services.diff_service
-import services.qr_service
-import services.imap_service
-import services.stock_service
+# 2. 백엔드 서비스 모듈 등록 (@rpc.expose 함수 바인딩)
+#    modules/*/manifest.json 과 app_settings.json 의 "modules" 설정에 따라 활성 모듈의 서비스만 임포트한다.
+#    PyInstaller 는 문자열 기반 임포트를 찾지 못하므로 서비스 목록은 UtilTools.spec 의 hidden_imports 에 둔다.
+module_registry = core.modules.load_modules()
 
 import socket
 import time
@@ -148,7 +128,9 @@ def main():
 
     edge_manager = EdgeWidgetManager()
     try:
-        services.stock_service.init_stock_service(edge_manager)
+        stock_service = module_registry.service("services.stock_service")  # stock 모듈이 비활성이면 None
+        if stock_service is not None:
+            stock_service.init_stock_service(edge_manager)
     except Exception as e:
         core.logger.log_warn("Lifecycle", f"Stock service initialization notice: {e}")
 

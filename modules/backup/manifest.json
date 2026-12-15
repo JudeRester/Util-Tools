@@ -1,0 +1,31 @@
+{
+  "id": "backup",
+  "label": "백업 & 복원",
+  "icon": "💾",
+  "description": "모듈별 데이터의 내보내기와 복원.",
+  "group": null,
+  "core": true,
+  "default_enabled": true,
+  "order": 50,
+  "depends": [
+    "database"
+  ],
+  "optional_depends": [],
+  "backend": {
+    "services": [
+      "services.backup_service"
+    ]
+  },
+  "frontend": {
+    "tab": null,
+    "scripts": [
+      "backup.js"
+    ],
+    "panel": null,
+    "modals": null,
+    "events": []
+  },
+  "widget_tab": null,
+  "backup_keys": [],
+  "packages": []
+}

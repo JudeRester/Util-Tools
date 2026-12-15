@@ -9,24 +9,21 @@ core/lifecycle.py - 서비스 수명 주기(init/shutdown) 호출
 - `shutdown()` 은 블로킹하지 않는다. 스레드 종료를 신호하고 반환한다.
 - 두 함수는 모듈에 없어도 된다. 없으면 건너뛴다.
 
-Task 6 의 모듈 로더가 도입되기 전까지 `main.py` 가 이 모듈로 명시적으로 호출한다.
+호출 대상과 순서는 core.modules 의 로더가 결정한다(코어 모듈 먼저, 의존성 순서). shutdown 은 역순이다.
 """
 from __future__ import annotations
 
 import importlib
 import sys
-from typing import Iterable, List
+from typing import Iterable, List, Optional
 
-# init 순서. shutdown 은 역순으로 호출한다.
-# DB 를 가장 먼저 초기화하고, DB 를 읽는 데몬/워커는 그 뒤에 기동한다.
-LIFECYCLE_MODULES = (
-    "services.db_service",
-    "services.whisper_service",
-    "services.ocr_service",
-    "services.calendar_service",
-    "services.imap_service",
-    "services.stock_service",
-)
+
+def _resolve_modules(modules: Optional[Iterable[str]]) -> List[str]:
+    """명시한 서비스 이름 목록, 없으면 모듈 로더가 로드한 서비스를 로드 순서대로 사용한다."""
+    if modules is not None:
+        return list(modules)
+    import core.modules as module_loader
+    return list(module_loader.load_modules().loaded_services)
 
 
 def _log(level: str, message: str, exc: BaseException = None) -> None:
@@ -40,13 +37,13 @@ def _log(level: str, message: str, exc: BaseException = None) -> None:
         pass
 
 
-def init_services(modules: Iterable[str] = LIFECYCLE_MODULES) -> List[str]:
+def init_services(modules: Optional[Iterable[str]] = None) -> List[str]:
     """각 모듈의 init() 을 순서대로 호출한다. 초기화한 모듈 이름 목록을 반환한다.
 
     init() 이 실패하면 예외를 그대로 전파한다. 임포트 시점에 실행되던 기존 동작(실패 시 앱이 기동하지 않음)과 같다.
     """
     initialized: List[str] = []
-    for name in modules:
+    for name in _resolve_modules(modules):
         module = importlib.import_module(name)
         hook = getattr(module, "init", None)
         if not callable(hook):
@@ -61,10 +58,10 @@ def init_services(modules: Iterable[str] = LIFECYCLE_MODULES) -> List[str]:
     return initialized
 
 
-def shutdown_services(modules: Iterable[str] = LIFECYCLE_MODULES) -> List[str]:
+def shutdown_services(modules: Optional[Iterable[str]] = None) -> List[str]:
     """각 모듈의 shutdown() 을 init 의 역순으로 호출한다. 실패는 기록만 하고 다음 모듈을 계속 정리한다."""
     stopped: List[str] = []
-    for name in reversed(list(modules)):
+    for name in reversed(_resolve_modules(modules)):
         module = sys.modules.get(name)
         if module is None:  # 로드되지 않은 모듈은 정리할 것이 없다
             continue

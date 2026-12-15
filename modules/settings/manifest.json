@@ -1,0 +1,27 @@
+{
+  "id": "settings",
+  "label": "앱 설정",
+  "icon": "⚙️",
+  "description": "app_settings.json 읽기/쓰기.",
+  "group": null,
+  "core": true,
+  "default_enabled": true,
+  "order": 20,
+  "depends": [],
+  "optional_depends": [],
+  "backend": {
+    "services": [
+      "services.settings_service"
+    ]
+  },
+  "frontend": {
+    "tab": null,
+    "scripts": [],
+    "panel": null,
+    "modals": null,
+    "events": []
+  },
+  "widget_tab": null,
+  "backup_keys": [],
+  "packages": []
+}

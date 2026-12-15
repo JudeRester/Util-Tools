@@ -24,6 +24,7 @@ added_datas = [
     ('web', 'web'),
     ('utiltools.ico', '.'),
     ('templates', 'templates'),
+    ('modules', 'modules'),
     ('models', 'models'),
 ] + onnx_datas + tok_datas + webview_datas + pythonnet_datas + winocr_datas + winrt_datas
 
@@ -51,6 +52,7 @@ hidden_imports = [
     'core.lazy',
     'core.lifecycle',
     'core.dialogs',
+    'core.modules',
     'core.fullscreen_guard',
     'services',
     'services.db_service',

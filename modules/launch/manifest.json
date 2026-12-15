@@ -1,0 +1,33 @@
+{
+  "id": "launch",
+  "label": "빠른 실행",
+  "icon": "⚡",
+  "description": "프로그램 빠른 실행과 폴더 바로가기.",
+  "group": "main",
+  "core": false,
+  "default_enabled": true,
+  "order": 110,
+  "depends": [
+    "dialogs"
+  ],
+  "optional_depends": [],
+  "backend": {
+    "services": [
+      "services.shortcuts_service",
+      "services.quick_launch_service"
+    ]
+  },
+  "frontend": {
+    "tab": "launch",
+    "scripts": [
+      "shortcuts.js",
+      "quick_launch.js"
+    ],
+    "panel": null,
+    "modals": null,
+    "events": []
+  },
+  "widget_tab": "launch",
+  "backup_keys": [],
+  "packages": []
+}

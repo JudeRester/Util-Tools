@@ -1,0 +1,29 @@
+{
+  "id": "markdown",
+  "label": "Markdown 뷰어",
+  "icon": "📝",
+  "description": "GFM 문서 렌더러와 에디터.",
+  "group": "viewer",
+  "core": false,
+  "default_enabled": true,
+  "order": 320,
+  "depends": [],
+  "optional_depends": [],
+  "backend": {
+    "services": [
+      "services.markdown_service"
+    ]
+  },
+  "frontend": {
+    "tab": "markdown",
+    "scripts": [
+      "markdown_viewer.js"
+    ],
+    "panel": null,
+    "modals": null,
+    "events": []
+  },
+  "widget_tab": null,
+  "backup_keys": [],
+  "packages": []
+}

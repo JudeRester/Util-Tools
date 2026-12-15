@@ -1,0 +1,31 @@
+{
+  "id": "qr",
+  "label": "QR 코드 도구",
+  "icon": "📱",
+  "description": "QR 스캔과 생성.",
+  "group": "viewer",
+  "core": false,
+  "default_enabled": true,
+  "order": 380,
+  "depends": [],
+  "optional_depends": [],
+  "backend": {
+    "services": [
+      "services.qr_service"
+    ]
+  },
+  "frontend": {
+    "tab": "qr",
+    "scripts": [
+      "jsqr.min.js",
+      "qrcode.min.js",
+      "qr_toolkit.js"
+    ],
+    "panel": null,
+    "modals": null,
+    "events": []
+  },
+  "widget_tab": null,
+  "backup_keys": [],
+  "packages": []
+}
