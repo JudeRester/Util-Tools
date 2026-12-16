@@ -91,9 +91,9 @@
    - 최대 5개 소스에 대한 LRU 축출 및 30분 TTL 자동 정리 정책을 적용합니다.
 2. **다층 방어 체계 (Loopback + Origin 검증 + Process Nonce)**:
    - `127.0.0.1` / `::1` 루프백 IP 바인딩 검증
-   - `Host` 헤더 (`localhost`, `127.0.0.1`) 검증
-   - `Sec-Fetch-Site` (`same-origin`, `none`, `same-site`) 브라우저 출처 검증
-   - 프로세스 기동 시 발급되는 세션 토큰(`OCR_SESSION_TOKEN`, `X-UtilTools-Token` 헤더) 검증을 결합하여 로컬 웹페이지의 비인가 교차 출처 요청(Cross-Origin POST/DELETE)을 완화하는 다층 방어를 적용합니다. (단, 동일 origin 내 XSS 등의 위협 모델까지 포괄하는 것은 아님)
+   - `Host` 헤더(`localhost`, `127.0.0.1`, `[::1]` 호스트명 전체 비교와 서버 포트 일치) 검증
+   - `Sec-Fetch-Site` (`same-origin`, `none`) 브라우저 출처 검증
+   - 변경 요청(업로드/삭제)은 프로세스 기동 시 발급되는 세션 토큰(`X-UtilTools-Token` 헤더, `core/http_security.py` 의 `SESSION_TOKEN`, 이전 이름 `OCR_SESSION_TOKEN`)을, 썸네일/미리보기 같은 미디어 GET 은 HttpOnly 세션 쿠키를 추가로 검증한다. 이 정책은 Whisper 라우트와 공용이다. 이 검증을 결합하여 로컬 웹페이지의 비인가 교차 출처 요청(Cross-Origin POST/DELETE)을 완화하는 다층 방어를 적용합니다. (단, 동일 origin 내 XSS 등의 위협 모델까지 포괄하는 것은 아님)
 3. **입력 채널별 맞춤형 전송 분기**:
    - **로컬 파일 선택 (`Registered File Source`)**: 백엔드 파일 대화상자를 통해 경로를 직접 레지스트리에 등록하여 이미지 데이터의 네트워크 전송량을 **0바이트**로 처리합니다.
    - **클립보드 / 드래그 앤 드롭 (`Binary Multipart`)**: Base64 인코딩을 배제하고 브라우저 `FormData` ➔ `POST /api/ocr/source` 단일 왕복(Single Round-Trip)으로 인메모리 버퍼링(`MEMFILE_MAX=50MB`, `MAX_UPLOAD_BYTES=25MB`) 처리합니다.

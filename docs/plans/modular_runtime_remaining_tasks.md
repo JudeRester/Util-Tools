@@ -22,3 +22,17 @@ Phase A~B(Task 1~12, v0.24.0)는 `develop` 에 병합됐다. 아래는 Eel 제�
 ## 공통
 - `--mode=eel|webview2` 듀얼 런처는 회귀 게이트 통과 전까지 유지하고, 통과하면 Task 19 에서 Eel 과 gevent 계열을 함께 삭제한다.
 - 모든 테스트와 스크립트는 `scripts/env_isolation.py` 의 `bootstrap()` 으로 실제 `data/` 를 보호한다.
+
+## Task 14 (완료)
+- `core/http_security.py`: 로컬 HTTP 라우트 공용 정책. 루프백, Host(정확한 호스트명과 포트), `Sec-Fetch-Site`(same-origin/none), 변경 요청은 `X-UtilTools-Token`, 미디어 GET 은 HttpOnly + SameSite=Strict 세션 쿠키. Eel 과 webview2 양쪽에서 같은 코드를 쓴다.
+- 세션 쿠키는 페이지(`/`, `*.html`) 응답에만 `SessionCookiePlugin`(bottle 플러그인)이 붙인다. `rpc.http_plugin()` 으로 등록하면 어댑터가 바뀌어도 다시 설치된다. 이전에는 `X-UtilTools-Token` 이 OCR 에만 있었고 whisper 업로드와 모든 미디어 GET 은 Host/Sec-Fetch-Site 검사만 했다.
+- 토큰은 RPC `get_session_token()` 으로 받고(`getHttpSessionToken()` 헬퍼, `web/js/app.js`), `get_ocr_session_token()` 은 같은 값을 돌려준다.
+- `core/http_server.py`: webview2 모드용 스레드 WSGI 서버. `rpc` 에 등록된 라우트와 플러그인을 재생하고 `/eel.js` 는 `web/js/eel_bridge.js`(Task 15)로 서빙한다. 포트는 마지막 포트(`app_settings.json` 의 `http_port`) → `18760` 대역 40개 → OS 지정 순서다. 대역은 개발 서버가 흔히 쓰는 `3000/5000/8000/8080` 을 피했다.
+- Eel 모드의 포트 선택(`8000` 부터 탐색)은 바꾸지 않았다. 바꾸면 Chrome 프로필의 localStorage origin 이 달라져 기존 사용자 데이터가 사라지고, 이전 경로(Task 17)가 아직 없다. Eel 모드는 `main.py` 가 `http_security.set_server_port()` 로 포트만 알려 준다.
+- 정책을 이전보다 엄격하게 바꾼 곳: `Host` 를 `startswith` 대신 정확한 호스트명으로 비교(`localhost.evil.com` 차단), 포트 비교, `Sec-Fetch-Site: same-site` 거부, OCR 썸네일(이전에는 검사 없음)과 미리보기와 whisper 오디오에 쿠키 요구.
+
+## Task 16 메모 (사용자 지시 반영)
+- WebView2 프로필 폴더는 `DATA_DIR/webview_profile`(`core/paths.py`) 로 둔다. 기존 `BROWSER_PROFILE_DIR` 및 `.gitignore` 의 `/data/` 와 맞춘다.
+
+## Task 17 메모 (사용자 지시 반영)
+- 파일 대화상자 호출 23곳이 모두 `title` 을 넘긴다. Task 17 에서 아래 중 하나로 확정해 적용한다: (a) `pythonnet` WinForms 대화상자(`.Title` 지원), (b) `title` 없이 `create_file_dialog` 로 통일, (c) Tk 유지. 실화면에서 파일 선택, 모달 동작, 제목 표시를 확인한 뒤 정한다.

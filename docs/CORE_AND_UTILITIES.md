@@ -189,6 +189,14 @@ env_isolation.bootstrap()
 - **테스트**: `tests/test_module_settings.py`(백엔드), `tests/test_frontend_module_manager.py`(헤드리스 Chrome).
 - **모달 Esc 닫기**: `web/js/app.js` 의 전역 `Escape` 리스너가 열려 있는 `.modal-overlay` 중 최상단 1개(z-index가 높은 순, 같으면 DOM 에서 나중 것)의 `.modal-close-btn` 을 클릭한다. `#app-dialog-modal` 이 열려 있거나(자체 핸들러가 Esc 를 처리) `#eml-progress-modal` 이 열려 있으면 아무것도 닫지 않는다. 닫기 버튼이 없는 모달은 건드리지 않는다. 테스트: `tests/test_frontend_modal_escape.py`.
 
+### 1-13. 로컬 HTTP 인증과 서버 (`core/http_security.py`, `core/http_server.py`)
+- **정책(`http_security.check_request`)**: 연결 상대가 루프백, `Host` 가 `127.0.0.1`/`localhost`/`[::1]` 중 하나(접두사 비교가 아니라 호스트명 전체 비교)이고 포트가 서버 포트와 같음, `Sec-Fetch-Site` 가 있으면 `same-origin`/`none` 만 허용. 변경 요청(OCR 업로드/삭제, Whisper 업로드)은 `X-UtilTools-Token` 헤더, 미디어 GET(OCR 썸네일/미리보기, Whisper 오디오)은 세션 쿠키 `ut_sid`(HttpOnly, SameSite=Strict)를 추가로 요구한다.
+- **세션 쿠키**: 페이지(`/`, `*.html`) 응답에만 `SessionCookiePlugin` 이 붙인다. `bottle.static_file` 이 반환하는 응답에서도 유지되도록 훅 대신 플러그인을 쓴다. 쿠키 값과 JS 가 읽는 토큰(`get_session_token()`)은 서로 다른 값이다.
+- **다른 사이트의 요청**: 단순 POST 는 서버까지 도달하므로 토큰이 필수이고, 쿠키는 다른 사이트 요청에 실리지 않는다(Task 13 PoC 7절).
+- **`core/http_server.py`(webview2 모드)**: `rpc` 에 등록된 라우트/플러그인을 재생하는 스레드 WSGI(Bottle) 서버. 모든 요청에 루프백/Host/포트 검사를 걸고, `.html/.js/.css/.json` 은 `Cache-Control: no-cache`(영속 프로필의 오래된 캐시 방지), `/eel.js` 는 `web/js/eel_bridge.js`(Task 15)로 서빙한다. HTTP/1.0 이라 연결당 스레드가 요청 후 끝난다. `SO_REUSEADDR` 를 꺼서 이미 쓰는 포트에 중복 바인딩되지 않는다.
+- **포트**: 마지막 포트(`app_settings.json` 의 `http_port`) → `18760` 대역 40개 → OS 지정. localStorage/IndexedDB 는 origin(포트 포함)별이라 같은 포트를 최대한 재사용한다. Eel 모드의 포트 선택은 그대로(`8000`~)다.
+- **테스트**: `tests/test_http_security.py`, `tests/test_http_server.py`(OCR/Whisper 라우트 정책 포함), `tests/test_frontend_http_auth.py`(Eel 서버 + 헤드리스 Chrome), `scripts/test_rpc_seam_functional.py`.
+
 ---
 
 ## 2. ⚡ 메모리 최적화 및 유휴 자원 자동 회수 엔진

@@ -68,7 +68,7 @@ JS→Python(`echo_len`), Python→JS(`make`), 같은 크기의 `fetch` POST/GET 
 - 이 PoC 로 확인하지 못한 것: 실제로 파일을 골랐을 때의 반환 값, 대화상자가 메인 창 앞에 뜨는지와 모달 동작. 실화면 검수 항목이다.
 - `create_file_dialog` 는 `title` 을 지원하지 않는다(pywebview 6.2.1). 제목이 필요한 호출은 Tk 백엔드가 낫다.
 
-판단: `core/dialogs.py` 의 백엔드 이음새를 유지한다. 기본은 webview 백엔드(별도 Tk 루트 생성과 `tkinter` 번들이 필요 없다), 제목이 필요하거나 webview 창이 없을 때는 Tk 로 대체한다. 최종 기본값은 실화면에서 선택을 확인한 뒤 확정한다.
+판단: `core/dialogs.py` 의 백엔드 이음새를 유지한다. 현재 호출 23곳이 모두 `title` 을 넘기므로 "제목이 필요하면 Tk" 로 나누지 않는다. Task 17 에서 `pythonnet` WinForms 대화상자(`.Title` 지원), `title` 없는 `create_file_dialog` 통일, Tk 유지 중 하나로 확정한다.
 
 ## 4. 저장소 지속성
 
@@ -84,8 +84,8 @@ JS→Python(`echo_len`), Python→JS(`make`), 같은 크기의 `fetch` POST/GET 
 
 판단:
 1. 항상 `private_mode=False` 로 시작하고, `private_mode=True` 와 `storage_path` 조합은 코드에서 금지한다(폴더가 지워진다).
-2. 저장소 위치는 `APP_DIR` 아래 고정 폴더(예: `webview_profile`)로 한다.
-3. 포트를 고정한다. 마지막으로 쓴 포트를 설정에 저장해 먼저 시도하고, 쓸 수 없을 때만 다른 포트를 고른다. 포트가 바뀌면 localStorage 가 사라지므로 Task 17 의 내보내기/복원이 보험이 된다.
+2. 저장소 위치는 `core/paths.py` 의 `DATA_DIR` 아래 `DATA_DIR/webview_profile` 로 한다. 기존 `BROWSER_PROFILE_DIR`(`DATA_DIR/browser_profile`)과 같은 부모이고 `.gitignore` 의 `/data/` 에 포함된다.
+3. 포트를 고정한다. 마지막으로 쓴 포트(`app_settings.json` 의 `http_port`)를 먼저 시도하고, 쓸 수 없으면 개발 서버와 겹치지 않는 `18760` 대역(40개)을, 그것도 안 되면 OS 지정 포트를 쓴다(Task 14 에서 구현). 포트가 바뀌면 localStorage 가 사라지므로 Task 17 의 내보내기/복원이 보험이 된다.
 
 ## 5. 창 수명과 앵커 창 비용
 
@@ -109,7 +109,7 @@ JS→Python(`echo_len`), Python→JS(`make`), 같은 크기의 `fetch` POST/GET 
 - 12개 동시 요청(그중 3개는 각 2초 지연)이 2.0초에 끝나 병렬 처리됨을 확인했다.
 - 처음 측정은 요청 URL 이 같아서 6초가 걸렸다. Chromium 의 HTTP 캐시가 같은 URL 요청을 직렬화한 것이다. 서버 문제가 아니었고 URL 을 달리하면 해소됐다.
 - 오디오 `Range` 요청(206)과 이미지 GET 이 정상 동작했다.
-- 이 서버는 `wsgiref`(HTTP/1.0)이므로 요청마다 연결을 새로 연다. `core/http_server.py` 는 HTTP/1.1 keep-alive 가 필요한지 Task 14 에서 판단한다.
+- 이 서버는 `wsgiref`(HTTP/1.0)이므로 요청마다 연결을 새로 연다. Task 14 에서 HTTP/1.0 을 유지하기로 했다. 루프백 연결 비용이 작고, keep-alive 로 바꾸면 유휴 연결 하나가 스레드 하나를 붙잡기 때문이다.
 
 판단: webview 모드에는 gevent 가 필요 없다. `rpc.emit` 이 Eel 의 웹소켓 대신 `evaluate_js` 를 쓰고, `@rpc.http_route` 는 스레드 WSGI 서버의 Bottle 라우트로 옮긴다. `rpc.sleep` 은 `time.sleep` 이면 된다.
 
@@ -133,7 +133,7 @@ JS→Python(`echo_len`), Python→JS(`make`), 같은 크기의 `fetch` POST/GET 
 2. POST/DELETE: 다른 사이트의 단순 POST 가 서버까지 도달하므로 `X-UtilTools-Token` 헤더 검증이 반드시 필요하다. 커스텀 헤더를 쓰면 브라우저가 사전 요청에서 막는다.
 3. 모든 요청: 연결 상대가 루프백인지와 `Host` 가 `127.0.0.1:<포트>`/`localhost:<포트>` 인지 검사한다(`Host` 위조와 DNS 재바인딩 방어).
 4. 한계: 같은 PC 의 다른 프로세스는 페이지를 받아 쿠키와 토큰을 얻을 수 있다. 루프백 검증은 원격 공격을 막지만 로컬 악성 프로세스는 막지 못한다. 이 점은 현재 Eel 과 같은 수준이다.
-5. `whisper` 라우트에는 현재 토큰 검증이 없으므로 Task 14 에서 같은 정책으로 맞춘다.
+5. `whisper` 업로드에는 토큰 검증이 없었다. Task 14 에서 `X-UtilTools-Token` 을 요구하도록 맞췄다.
 
 ## 8. 종료와 잔존 프로세스
 
@@ -145,10 +145,10 @@ JS→Python(`echo_len`), Python→JS(`make`), 같은 크기의 `fetch` POST/GET 
 
 ## 계획에 반영할 변경
 
-1. Task 14 `core/http_server.py`: 스레드 WSGI(Bottle), 쿠키 + `Sec-Fetch-Site` + Host + 루프백 검증, POST/DELETE 토큰 검증, whisper 라우트에도 토큰 적용. 포트 고정(마지막 포트 우선)을 같은 서버가 맡는다.
+1. Task 14 `core/http_server.py`: 스레드 WSGI(Bottle), 쿠키 + `Sec-Fetch-Site` + Host + 루프백 검증, POST/DELETE 토큰 검증, whisper 라우트에도 토큰 적용. 포트는 마지막 포트 우선, 그다음 `18760` 대역(구현 완료. 정책은 Eel 과 webview2 양쪽에서 같은 `core/http_security.py` 를 쓴다).
 2. Task 15 webview 어댑터: `rpc.emit` 은 큐와 디스패처로 이벤트를 묶는다. 1MB 초과 응답은 로그로 경고한다. `eel_bridge.js` 는 `installEarlyEventBuffer()` 의 `Proxy` 와 호환되어야 한다.
-3. Task 16 `window_manager`: `private_mode=False` 고정, `private_mode=True` + `storage_path` 금지, 프로필 폴더는 `APP_DIR` 아래. 위젯 비활성일 때만 숨김 앵커를 만든다. 위젯이 수명 소유자일 때 메인을 닫는 경우와 재시작/종료 시 창 중복 없음을 이 단계에서 검증한다.
-4. `core/dialogs.py`: webview 와 Tk 백엔드를 모두 유지하고, 실화면에서 파일 선택, 모달 동작, 제목 표시를 확인한 뒤 기본값을 정한다.
+3. Task 16 `window_manager`: `private_mode=False` 고정, `private_mode=True` + `storage_path` 금지, 프로필 폴더는 `DATA_DIR/webview_profile`. 위젯 비활성일 때만 숨김 앵커를 만든다. 위젯이 수명 소유자일 때 메인을 닫는 경우와 재시작/종료 시 창 중복 없음을 이 단계에서 검증한다.
+4. `core/dialogs.py`: 호출 23곳이 모두 `title` 을 넘긴다(Task 14 에서 AST 로 확인). 따라서 "제목이 필요하면 Tk" 규칙은 사실상 전부 Tk 를 쓰는 것과 같다. Task 17 에서 `pythonnet` WinForms 대화상자(`.Title` 지원), `title` 없이 `create_file_dialog` 로 통일, Tk 유지 중 하나로 확정해 적용한다. 실화면에서 파일 선택, 모달 동작, 제목 표시를 확인한 뒤 정한다.
 5. Task 17: 포트가 바뀌면 localStorage 가 사라진다는 점을 릴리스 노트와 내보내기/복원 설계에 반영한다.
 
 ## 이 PoC 가 확인하지 못한 것

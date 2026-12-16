@@ -68,6 +68,8 @@ hidden_imports = [
     'core.lazy',
     'core.lifecycle',
     'core.dialogs',
+    'core.http_security',
+    'core.http_server',
     'core.modules',
     'core.fullscreen_guard',
     'services',
