@@ -68,6 +68,144 @@ def serve(port):
               close_callback=lambda page, sockets: None)
 
 
+FAKE_PYWEBVIEW_JS = r"""
+(function () {
+  if (window.__fakePywebview || location.protocol !== 'http:') return;
+  window.__fakePywebview = true;
+  window.pywebview = { api: {}, _fake: true };
+  async function boot() {
+    const names = await (await fetch('/__sim/names')).json();
+    names.forEach(function (name) {
+      window.pywebview.api[name] = function () {
+        const args = Array.prototype.slice.call(arguments);
+        return fetch('/__sim/call?name=' + encodeURIComponent(name), {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(args)})
+          .then(function (r) { return r.json(); })
+          .then(function (j) { if (j.error) throw new Error(j.error); return j.value; });
+      };
+    });
+    window.dispatchEvent(new Event('pywebviewready'));
+    for (;;) {
+      try {
+        const scripts = await (await fetch('/__sim/poll')).json();
+        scripts.forEach(function (s) { (0, eval)(s); });
+      } catch (e) {
+        await new Promise(function (r) { setTimeout(r, 200); });
+      }
+    }
+  }
+  boot().catch(function (e) { console.warn('fake pywebview boot failed', e); });
+})();
+"""
+
+
+def serve_bridge(port):
+    """webview2 모드 서버: WebviewAdapter + HttpServer(/eel.js = eel_bridge.js). 실제 pywebview 대신 가짜 창(SimWindow)을 쓴다.
+
+    페이지에는 CDP 로 가짜 pywebview 를 주입한다(FAKE_PYWEBVIEW_JS). pywebview.api 호출은 /__sim/call 로, evaluate_js 는
+    /__sim/poll 로 전달된다. 브리지 JS, 모듈 로더, rpc.emit 배치 디스패처, 실제 HttpServer/인증은 운영 코드 그대로다.
+    """
+    os.environ["UTILTOOLS_RPC_ADAPTER"] = "webview2"
+    import env_isolation
+    env_isolation.bootstrap()
+    from core import rpc
+    from core.paths import WEB_DIR
+    rpc.init(WEB_DIR)
+    import core.modules as modules
+    registry = modules.load_modules()
+    import services.db_service as db
+    db.init()
+    import bottle
+    from core import http_security
+    from core.http_server import HttpServer
+
+    adapter = rpc.get_adapter()
+    srv = HttpServer(web_dir=WEB_DIR, port_start=port, port_span=1)
+    app = srv.app
+
+    class _Event:
+        def __init__(self):
+            self.handlers = []
+
+        def __iadd__(self, handler):
+            self.handlers.append(handler)
+            return self
+
+    class SimWindow:
+        def __init__(self):
+            self.events = type("Events", (), {})()
+            self.events.closed = _Event()
+            self.scripts = []
+            self.cond = threading.Condition()
+            self.total_scripts = 0
+
+        def evaluate_js(self, script):
+            with self.cond:
+                self.scripts.append(script)
+                self.total_scripts += 1
+                self.cond.notify_all()
+
+    sim = SimWindow()
+    adapter.attach_window(sim, "main")
+    api = adapter.build_api()
+
+    @app.route("/__sim/names")
+    def names():
+        bottle.response.content_type = "application/json"
+        return json.dumps(adapter.function_names())
+
+    @app.route("/__sim/call", method="POST")
+    def call():
+        bottle.response.content_type = "application/json"
+        name = bottle.request.query.name
+        try:
+            result = getattr(api, name)(*json.loads(bottle.request.body.read() or b"[]"))
+            return json.dumps({"value": result})
+        except Exception as exc:  # noqa: BLE001
+            return json.dumps({"error": f"{type(exc).__name__}: {exc}"})
+
+    @app.route("/__sim/poll")
+    def poll():
+        bottle.response.content_type = "application/json"
+        with sim.cond:
+            if not sim.scripts:
+                sim.cond.wait(0.1)
+            scripts, sim.scripts = sim.scripts, []
+        return json.dumps(scripts)
+
+    @app.route("/__sim/emit", method="POST")
+    def emit():
+        body = json.loads(bottle.request.body.read() or b"{}")
+        count = int(body.get("count", 1))
+        for i in range(count):
+            args = [dict(a, n=i) if isinstance(a, dict) and body.get("number") else a for a in body.get("args", [])]
+            rpc.emit(body["name"], *args)
+        return "ok"
+
+    @app.route("/__sim/stats")
+    def stats():
+        bottle.response.content_type = "application/json"
+        return json.dumps({"scripts": sim.total_scripts, "windows": adapter.dispatcher.live_count()})
+
+    @app.route("/__sim/token")
+    def token():
+        return http_security.SESSION_TOKEN
+
+    @app.route("/__sim/attach", method="POST")
+    def attach():
+        adapter.attach_window(sim, "main")
+        return "ok"
+
+    @app.route("/__sim/close", method="POST")
+    def close():
+        for handler in list(sim.events.closed.handlers):
+            handler()
+        return "ok"
+
+    srv.start()
+    print(f"READY modules={len(registry.loaded_services)} port={srv.port}", flush=True)
+    threading.Event().wait()
+
+
 # ---------------------------------------------------------------------------
 # CDP 클라이언트
 # ---------------------------------------------------------------------------
@@ -195,9 +333,10 @@ class Page:
 
 
 class FrontendHarness:
-    def __init__(self, modules=None, app_settings=None):
+    def __init__(self, modules=None, app_settings=None, bridge=False):
         self.modules = modules or {}
         self.app_settings = app_settings or {}
+        self.bridge = bridge
         self._server = None
         self._chrome = None
         self._profile = None
@@ -218,7 +357,7 @@ class FrontendHarness:
         env = dict(os.environ)
         env["PYTHONIOENCODING"] = "utf-8"
         self._server = subprocess.Popen(
-            [sys.executable, os.path.join(_SCRIPTS, "frontend_harness.py"), "--serve", "--port", str(self.port)],
+            [sys.executable, os.path.join(_SCRIPTS, "frontend_harness.py"), "--serve", "--port", str(self.port)] + (["--bridge"] if self.bridge else []),
             cwd=_ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
         self._server_log = []
         threading.Thread(target=self._drain, daemon=True).start()
@@ -235,6 +374,8 @@ class FrontendHarness:
         self._cdp = CdpSession(ws_url)
         for domain in ("Runtime", "Page", "Log", "Network"):
             self._cdp.send(f"{domain}.enable")
+        if self.bridge:
+            self._cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": FAKE_PYWEBVIEW_JS})
         return Page(self._cdp, f"http://127.0.0.1:{self.port}")
 
     def _drain(self):
@@ -287,4 +428,5 @@ class FrontendHarness:
 
 if __name__ == "__main__":
     if "--serve" in sys.argv:
-        serve(int(sys.argv[sys.argv.index("--port") + 1]))
+        port_arg = int(sys.argv[sys.argv.index("--port") + 1])
+        (serve_bridge if "--bridge" in sys.argv else serve)(port_arg)

@@ -31,6 +31,12 @@ Phase A~B(Task 1~12, v0.24.0)는 `develop` 에 병합됐다. 아래는 Eel 제�
 - Eel 모드의 포트 선택(`8000` 부터 탐색)은 바꾸지 않았다. 바꾸면 Chrome 프로필의 localStorage origin 이 달라져 기존 사용자 데이터가 사라지고, 이전 경로(Task 17)가 아직 없다. Eel 모드는 `main.py` 가 `http_security.set_server_port()` 로 포트만 알려 준다.
 - 정책을 이전보다 엄격하게 바꾼 곳: `Host` 를 `startswith` 대신 정확한 호스트명으로 비교(`localhost.evil.com` 차단), 포트 비교, `Sec-Fetch-Site: same-site` 거부, OCR 썸네일(이전에는 검사 없음)과 미리보기와 whisper 오디오에 쿠키 요구.
 
+## Task 15 (완료)
+- `core/rpc_webview.py`: `WebviewAdapter`(`UTILTOOLS_RPC_ADAPTER=webview2`), `UnifiedApi`(`build_api(EdgeWidgetApi(...))` 로 위젯 API 합성), `PushDispatcher`(16ms 배치, 창별 전송 스레드, 창 닫힘 시 자동 해제).
+- `web/js/eel_bridge.js`: `/eel.js` 로 서빙되는 Eel 호환 브리지. `module_loader.js` 의 `_exposed_functions` Proxy, `app.js` 의 `getHttpSessionToken()` 를 그대로 소화한다(테스트로 확인).
+- 실제 WebView2 창 2개로 확인한 것: 두 창 모두 브리지 동작, `rpc.emit` 100건이 두 창 모두에 순서대로 도착, 전송 중 메인 창을 닫아도 pywebview 오류 로그 0건, 위젯은 계속 수신, 마지막 창이 닫히면 `rpc.emit` 이 `False`.
+- 아직 `main.py` 는 Eel 로만 시작한다. `--mode=webview2` 진입점과 창 수명은 Task 16 이다.
+
 ## Task 16 메모 (사용자 지시 반영)
 - WebView2 프로필 폴더는 `DATA_DIR/webview_profile`(`core/paths.py`) 로 둔다. 기존 `BROWSER_PROFILE_DIR` 및 `.gitignore` 의 `/data/` 와 맞춘다.
 

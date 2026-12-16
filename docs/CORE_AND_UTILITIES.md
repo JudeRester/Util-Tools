@@ -197,6 +197,15 @@ env_isolation.bootstrap()
 - **포트**: 마지막 포트(`app_settings.json` 의 `http_port`) → `18760` 대역 40개 → OS 지정. localStorage/IndexedDB 는 origin(포트 포함)별이라 같은 포트를 최대한 재사용한다. Eel 모드의 포트 선택은 그대로(`8000`~)다.
 - **테스트**: `tests/test_http_security.py`, `tests/test_http_server.py`(OCR/Whisper 라우트 정책 포함), `tests/test_frontend_http_auth.py`(Eel 서버 + 헤드리스 Chrome), `scripts/test_rpc_seam_functional.py`.
 
+### 1-14. webview2 RPC 어댑터와 Eel 호환 브리지 (`core/rpc_webview.py`, `web/js/eel_bridge.js`)
+- **어댑터 선택**: 환경 변수 `UTILTOOLS_RPC_ADAPTER`(`eel` 기본, `webview2`)로 정한다. 서비스를 임포트하기 전에 정해야 한다. 알 수 없는 값은 `ValueError`.
+- **JS → Python**: `WebviewAdapter.build_api(*extra)` 가 `@rpc.expose` 함수 전체와 위젯 API(`EdgeWidgetApi`) 같은 추가 객체의 공개 메서드를 한 객체(`UnifiedApi`)로 합친다. 이 객체를 모든 창의 `js_api` 로 쓴다. 이름이 겹치면 `ValueError`. JSON 으로 만들 수 없는 반환값(날짜, set, bytes)은 문자열/목록/`null` 로 바꾼다.
+- **`/eel.js` = `eel_bridge.js`**: `core/http_server.py` 가 노출된 RPC 이름 목록(`window.__UT_RPC_NAMES`)을 앞에 붙여 서빙한다. 브리지는 로드 시점에 `eel.<fn>` 스텁을 만들어 `typeof eel.x === 'function'` 검사가 Eel 과 같게 동작하고, `eel.<fn>(...)()` 를 `pywebview.api.<fn>(...)` 로 바꾼다(준비될 때까지 대기, 콜백 형태 지원). `eel.expose` 와 `eel._exposed_functions` 는 Eel 과 같은 의미다. `module_loader.js` 의 `installEarlyEventBuffer()` 가 `_exposed_functions` 를 Proxy 로 바꿔도 브리지는 푸시마다 테이블을 다시 읽고 `name in table` 로 확인한 뒤 호출하므로 버퍼링과 재생이 그대로 동작한다. 계약 스캐너(`scripts/rpc_contract.py`)는 이 파일을 제외한다(eel 런타임 자체).
+- **Python → JS(`rpc.emit`)**: `PushDispatcher` 가 이벤트를 큐에 넣고 약 16ms 동안 모아 `window.__ut_dispatch([[name, args], ...])` 한 번으로 보낸다(스크립트당 최대 256KB, 넘으면 나눈다). 창마다 전송 스레드(`WindowSink`)가 따로 있어 느리거나 막힌 창이 다른 창과 호출자를 막지 않는다. 큐 상한(전체 10000건, 창별 2000개)을 넘으면 오래된 것부터 버린다.
+- **창 닫힘**: `attach_window()` 로 붙인 창은 `events.closed` 에서 자동으로 빠진다. 파괴된 직후 `closed` 이벤트 전에 보낸 스크립트가 실패해도 그 배치만 버리고 예외를 밖으로 내지 않는다. 붙은 창이 없으면 `rpc.emit` 이 `False` 를 돌려준다(Eel 과 같다).
+- **창 생성/수명**: `start`/`show` 는 `NotImplementedError`. Task 16 의 `core/window_manager.py` 가 맡는다.
+- **테스트**: `tests/test_rpc_webview.py`(디스패처, 가짜 창), `tests/test_frontend_webview_bridge.py`(헤드리스 Chrome + 실제 HttpServer/브리지/어댑터, pywebview 만 가짜), `scripts/test_webview_adapter_functional.py`(실제 WebView2 창 2개: 메인과 위젯, 전송 중 메인 닫기).
+
 ---
 
 ## 2. ⚡ 메모리 최적화 및 유휴 자원 자동 회수 엔진
