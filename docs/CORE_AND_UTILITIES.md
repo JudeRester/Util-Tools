@@ -206,6 +206,17 @@ env_isolation.bootstrap()
 - **창 생성/수명**: `start`/`show` 는 `NotImplementedError`. Task 16 의 `core/window_manager.py` 가 맡는다.
 - **테스트**: `tests/test_rpc_webview.py`(디스패처, 가짜 창), `tests/test_frontend_webview_bridge.py`(헤드리스 Chrome + 실제 HttpServer/브리지/어댑터, pywebview 만 가짜), `scripts/test_webview_adapter_functional.py`(실제 WebView2 창 2개: 메인과 위젯, 전송 중 메인 닫기).
 
+### 1-15. 실행 모드, 창 수명, 단일 인스턴스 (`core/app_mode.py`, `core/window_manager.py`, `core/single_instance.py`)
+- **실행 모드**: `python main.py`(Eel, 기본) / `python main.py --mode=webview2`. `main.py` 는 다른 core/services 보다 먼저 `app_mode.select_mode()` 로 `UTILTOOLS_RPC_ADAPTER` 를 정하고, 로거/`rpc.init()`/`load_modules()` 는 `bootstrap()` 에서 그 뒤에 실행한다. webview2 모드에서는 `eel` 과 `gevent` 가 임포트되지 않는다(`tests/test_app_mode.py` 가 별도 프로세스로 확인). 재시작은 같은 argv 로 새 프로세스를 띄우므로 모드가 유지된다.
+- **webview2 시작 순서**: 서비스 init → `core/http_server.py`(포트: 마지막 포트 → `18760` 대역) → 위젯(설정 `enabled` 일 때) → 앵커(위젯이 없을 때) → 메인 창 → "창 열기" 리스너 → `webview.start(private_mode=False, storage_path=DATA_DIR/webview_profile)`.
+- **창 수명(`WindowManager`)**: 메인 창은 닫으면 파괴하고 `show_main()`(트레이, 위젯의 `open_main_window`, 두 번째 실행)이 다시 만든다. 이미 있으면 복원해서 앞으로 가져온다. 메인 창은 최대 1개다. 위젯 창이 앱 수명을 유지하고, 위젯이 꺼져 있거나 예기치 않게 닫히면 숨김 앵커 창(`UtilTools_LifetimeAnchor`)을 둔다. `private_mode=True` 와 `storage_path` 를 함께 쓰는 조합은 예외로 막는다.
+- **종료/재시작 순서(webview2)**: 메인/앵커/위젯 창 닫기 → 트레이 아이콘 정지 → HTTP 서버 정지(포트 반환) → push 디스패처 정지 → 서비스 종료, WAL 체크포인트, 세마포어 해제. 재시작으로 뜬 새 프로세스는 세마포어를 얻은 뒤에 창을 만들므로 기존 창과 겹치지 않고 같은 포트를 다시 쓴다.
+- **`run_once`**: 종료 처리는 트레이 `on_exit` 와 `main()` 의 `finally` 양쪽에서 불린다. 두 번째 호출(다른 스레드)은 첫 실행이 끝날 때까지 최대 60초 기다린다. 이전에는 바로 돌아와 `webview.start()` 반환 직후 프로세스가 끝나면서 진행 중인 WAL 체크포인트/세마포어 해제가 잘릴 수 있었다(Eel 모드 포함).
+- **단일 인스턴스**: 세마포어 `Local\UtilTools_SingleInstance_Semaphore` 와 "창 열기" 자동 리셋 이벤트 `Local\UtilTools_OpenMainWindow_Event`. 두 번째 실행은 `AllowSetForegroundWindow` 후 이벤트에 신호를 보내고 끝난다. 이벤트가 없으면(이전 버전 앱, Eel 모드) 예전처럼 창 제목으로 찾는다. Eel 모드는 리스너를 시작하지 않으므로 동작이 바뀌지 않았다.
+- **인스턴스 이름 분리**: `UTILTOOLS_INSTANCE_NAME` 의 접미사를 세마포어와 이벤트 이름 둘 다에 붙인다. `scripts/env_isolation.bootstrap()` 이 테스트마다 `test-...` 이름을 정하고, `UTILTOOLS_TEST_MODE=1` 인데 이름이 없으면 예외를 던진다(실행 중인 실제 앱과 겹치지 않게).
+- **테스트 전용 원격 디버깅**: `UTILTOOLS_WEBVIEW_DEBUG_PORT` 는 `UTILTOOLS_TEST_MODE=1` 일 때만 WebView2 원격 디버깅(CDP)을 연다. 운영에서는 항상 꺼져 있다.
+- **테스트**: `tests/test_app_mode.py`, `tests/test_window_manager.py`, `tests/test_single_instance_names.py`, `tests/test_run_once.py`, `scripts/test_app_webview2_functional.py`(실제 앱 E2E: 시작, 두 번째 실행, 메인 닫기/재생성, 재시작 중 창 중복 없음, 같은 포트와 localStorage 유지, 위젯 끄기와 앵커, 종료 후 WebView2 잔존 0).
+
 ---
 
 ## 2. ⚡ 메모리 최적화 및 유휴 자원 자동 회수 엔진

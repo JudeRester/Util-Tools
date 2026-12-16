@@ -37,6 +37,12 @@ Phase A~B(Task 1~12, v0.24.0)는 `develop` 에 병합됐다. 아래는 Eel 제�
 - 실제 WebView2 창 2개로 확인한 것: 두 창 모두 브리지 동작, `rpc.emit` 100건이 두 창 모두에 순서대로 도착, 전송 중 메인 창을 닫아도 pywebview 오류 로그 0건, 위젯은 계속 수신, 마지막 창이 닫히면 `rpc.emit` 이 `False`.
 - 아직 `main.py` 는 Eel 로만 시작한다. `--mode=webview2` 진입점과 창 수명은 Task 16 이다.
 
+## Task 16 (완료)
+- `python main.py --mode=webview2` 로 실제 앱이 뜬다. Eel 모드(기본)는 그대로다.
+- 실제 앱 E2E(`scripts/test_app_webview2_functional.py`) 37개 항목 통과: 메인 1개 + 위젯 1개로 시작, eel 미로드(시작 로그), 두 번째 실행 시 창이 늘지 않음, 메인을 닫아도 앱 유지(위젯/앵커가 수명 소유자), 두 번째 실행이 메인을 다시 만듦, 재시작 동안 메인 창이 2개 이상인 순간 없음(50ms 간격 47표본), 재시작 후 같은 포트(18760)와 localStorage 유지, 위젯을 끄면 숨김 앵커 1개, 종료 6초 후 WebView2 잔존 0, 앱 로그에 Traceback 없음.
+- 인스턴스 이름 분리는 세마포어와 "창 열기" 이벤트 둘 다에 적용했다.
+- 남은 것: 파일 대화상자 백엔드 확정과 localStorage 내보내기/복원(Task 17). 지금 webview2 모드의 파일 대화상자는 Tk 백엔드 그대로이고, Eel(Chrome 프로필)의 localStorage 는 webview2 프로필로 옮겨지지 않는다.
+
 ## Task 16 메모 (사용자 지시 반영)
 - WebView2 프로필 폴더는 `DATA_DIR/webview_profile`(`core/paths.py`) 로 둔다. 기존 `BROWSER_PROFILE_DIR` 및 `.gitignore` 의 `/data/` 와 맞춘다.
 
