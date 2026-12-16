@@ -192,8 +192,14 @@ class TestStaticServing(TempDirCase):
         with open(os.path.join(self.web, "js", hsrv.BRIDGE_FILENAME), "w", encoding="utf-8") as f:
             f.write("window.eel = {};")
         status, resp, body = fetch(self.port, "/eel.js")
-        self.assertEqual((status, body), (200, b"window.eel = {};"))
+        self.assertEqual(status, 200)
         self.assertIn("javascript", resp.getheader("Content-Type"))
+        prefix, _, rest = body.partition(b";\n")
+        self.assertEqual(rest, b"window.eel = {};")
+        self.assertTrue(prefix.startswith(b"window.__UT_RPC_NAMES="))
+        names = json.loads(prefix[len(b"window.__UT_RPC_NAMES="):])
+        self.assertIn("get_session_token", names)
+        self.assertEqual(names, sorted(names))
 
     def test_page_responses_carry_the_session_cookie_but_assets_do_not(self):
         for path in ("/", "/index.html"):

@@ -20,6 +20,7 @@ core/rpc.py - 프론트엔드 통신 이음새(seam)
 from __future__ import annotations
 
 import logging
+import os
 import threading
 from typing import Any, Callable, Dict, List, Optional, Sequence, Union
 
@@ -71,13 +72,26 @@ _http_plugins: List[Any] = []
 # ---------------------------------------------------------------------------
 # 어댑터 관리
 # ---------------------------------------------------------------------------
+ADAPTER_ENV = "UTILTOOLS_RPC_ADAPTER"   # "eel"(기본) 또는 "webview2". 서비스를 임포트하기 전에 정해야 한다(--mode 가 설정한다)
+
+
+def _create_default_adapter() -> RpcAdapter:
+    mode = (os.environ.get(ADAPTER_ENV) or "eel").strip().lower()
+    if mode == "webview2":
+        from core.rpc_webview import WebviewAdapter  # 지연 임포트: eel/pywebview 는 필요할 때만
+        return WebviewAdapter()
+    if mode != "eel":
+        raise ValueError(f"{ADAPTER_ENV} 는 eel 또는 webview2 여야 한다: {mode!r}")
+    from core.rpc_eel import EelAdapter  # 지연 임포트: eel 없이도 이 모듈을 임포트할 수 있게 한다
+    return EelAdapter()
+
+
 def get_adapter() -> RpcAdapter:
-    """현재 어댑터를 반환한다. 아직 없으면 기본(Eel) 어댑터를 생성한다."""
+    """현재 어댑터를 돌려준다. 아직 없으면 환경 변수(UTILTOOLS_RPC_ADAPTER)에 따라 만든다(기본 Eel)."""
     global _adapter
     with _lock:
         if _adapter is None:
-            from core.rpc_eel import EelAdapter  # 지연 임포트: eel 패키지는 어댑터 안에서만 사용
-            _adapter = EelAdapter()
+            _adapter = _create_default_adapter()
         return _adapter
 
 

@@ -65,6 +65,7 @@ hidden_imports = [
     'core.edge_widget',
     'core.rpc',
     'core.rpc_eel',
+    'core.rpc_webview',
     'core.lazy',
     'core.lifecycle',
     'core.dialogs',

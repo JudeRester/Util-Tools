@@ -146,7 +146,12 @@ class HttpServer:
             path = os.path.join(self.web_dir, "js", BRIDGE_FILENAME)
             if not os.path.isfile(path):
                 raise bottle.HTTPError(404, f"{BRIDGE_FILENAME} 가 없습니다")
-            return bottle.static_file(BRIDGE_FILENAME, root=os.path.join(self.web_dir, "js"), mimetype="application/javascript")
+            with open(path, "rb") as f:
+                body = f.read()
+            # 브리지가 로드 시점에 eel.<fn> 스텁을 만들 수 있도록 노출된 RPC 함수 이름을 앞에 붙인다(Eel 의 /eel.js 와 같은 역할).
+            names = json.dumps(sorted(rpc.exposed_functions()), ensure_ascii=True)
+            bottle.response.content_type = "application/javascript; charset=utf-8"
+            return f"window.__UT_RPC_NAMES={names};\n".encode("utf-8") + body
 
         @app.route("/")
         def index():
