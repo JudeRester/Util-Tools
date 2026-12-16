@@ -13,7 +13,8 @@ scripts/test_app_webview2_functional.py
   3. 메인 창 닫기: 앱 유지(위젯이 수명 소유자) → 두 번째 실행이 메인 창을 다시 만듦
   4. 재시작(restart_app): 기존 프로세스 종료 후 새 프로세스. 어느 순간에도 메인 창 2개 이상 없음, 같은 포트, localStorage 유지
   5. 위젯 끄고 종료(shutdown_app) → 다시 시작: 위젯 없음, 숨김 앵커로 앱 유지, 메인 닫기 후 재생성
-  6. 종료: 프로세스와 그 프로세스의 msedgewebview2.exe 가 모두 사라짐
+  6. 종료: 프로세스와 그 프로세스의 msedgewebview2.exe 가 모두 사라짐. 정상 종료에서는 WebView2 강제 종료 폴백이 쓰이지 않음
+  7. 고아 정리: WebView2 를 멈추게(일시 정지) 한 뒤 앱만 강제 종료 → 다음 시작 때 남은 WebView2 가 정리되고 앱이 정상 동작
 종료 코드 0 통과, 1 실패. 마지막 줄 `RESULT {json}`.
 """
 import ctypes
@@ -122,6 +123,16 @@ def windows_of(pids, title, visible_only=True):
 
 def app_windows(title, visible_only=True):
     return windows_of(set(alive_app_pids()), title, visible_only)
+
+
+def suspend(pid):
+    PROCESS_SUSPEND_RESUME = 0x0800
+    handle = ctypes.windll.kernel32.OpenProcess(PROCESS_SUSPEND_RESUME, False, pid)
+    if handle:
+        try:
+            ctypes.windll.ntdll.NtSuspendProcess(handle)
+        finally:
+            ctypes.windll.kernel32.CloseHandle(handle)
 
 
 def launch(label):
@@ -340,12 +351,46 @@ def scenario():
     residue = [p for p in list_processes() if p["ParentProcessId"] in known_pids and str(p["Name"]).lower() == "msedgewebview2.exe"]
     check("종료 6초 후 앱이 띄운 msedgewebview2.exe 잔존 0", not residue, [p["ProcessId"] for p in residue])
     text = read_logs()
+    check("정상 종료에서는 WebView2 강제 종료 폴백이 쓰이지 않음", "종료 후 남은 WebView2" not in text)
+
+    # 7. 멈춘 WebView2 고아 정리
+    launch("app3")
+    check("고아 시나리오: 앱 시작", wait_until(lambda: len(app_windows(MAIN_TITLE)) == 1, timeout=60))
+    js_ready("/index.html")
+    host = alive_app_pids()
+    stuck = [p["ProcessId"] for p in list_processes() if p["ParentProcessId"] in host and str(p["Name"]).lower() == "msedgewebview2.exe"]
+    check("고아 시나리오: 앱의 WebView2 브라우저 확인", bool(stuck), stuck)
+    for pid in stuck:
+        suspend(pid)
+    for pid in host:
+        subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True)
+    wait_until(lambda: not alive_app_pids(), timeout=15)
+    time.sleep(2)
+    alive = {p["ProcessId"] for p in list_processes()}
+    check("고아 시나리오: 호스트가 죽어도 멈춘 WebView2 는 남는다", any(pid in alive for pid in stuck))
+    launch("app4")
+    check("고아 정리 후 새 앱의 메인 창이 뜬다", wait_until(lambda: len(app_windows(MAIN_TITLE)) == 1, timeout=60))
+    check("고아 정리 후 새 앱의 브리지 동작", js_ready("/index.html"))
+    alive = {p["ProcessId"] for p in list_processes()}
+    check("남아 있던 WebView2 가 시작 시 정리됨", not any(pid in alive for pid in stuck), [pid for pid in stuck if pid in alive])
+    check("시작 시 정리 로그", "남아 있던 WebView2 프로세스 정리" in read_logs())
+    before = set(alive_app_pids())
+    try:
+        cdp_eval("/index.html", "eel.shutdown_app()().then(r => r.status)", timeout=10)
+    except Exception:
+        pass
+    check("고아 시나리오 후 종료", wait_until(lambda: not (set(alive_app_pids()) & before), timeout=40))
+
+    text = read_logs()
     check("앱 로그에 Traceback 없음", "Traceback" not in text, next((l for l in text.splitlines() if "Error" in l), ""))
 
 
 def cleanup():
     for pid in alive_app_pids():
         subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
+    for p in list_processes():
+        if p["ParentProcessId"] in known_pids and str(p["Name"]).lower() == "msedgewebview2.exe":
+            subprocess.run(["taskkill", "/PID", str(p["ProcessId"]), "/T", "/F"], capture_output=True)
     for proc in procs:
         try:
             proc.wait(timeout=5)
