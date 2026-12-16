@@ -68,6 +68,7 @@ hidden_imports = [
     'core.rpc_webview',
     'core.app_mode',
     'core.window_manager',
+    'core.hang_watchdog',
     'core.lazy',
     'core.lifecycle',
     'core.dialogs',

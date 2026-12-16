@@ -203,6 +203,8 @@ def run_webview2(single_inst):
     from core.http_server import HttpServer
     from core.window_manager import WindowManager
     from core.edge_widget import EdgeWidgetApi, EdgeWidgetManager
+    from core.hang_watchdog import HangWatchdog, native_hwnd
+    from core.paths import DATA_DIR
 
     core.lifecycle.init_services()
 
@@ -224,7 +226,12 @@ def run_webview2(single_inst):
     window_manager = WindowManager(server.url("index.html"), api, adapter.attach_window)
     tray_holder = {}
 
+    # 멈춤 진단: 메인/위젯이 공유하는 UI 스레드가 멈추면 모든 스레드 스택을 data/logs/hang_*.txt 에 남긴다
+    watchdog = HangWatchdog(os.path.join(DATA_DIR, "logs"),
+                            lambda: [native_hwnd(w) for w in (window_manager.main_window, edge_manager.window) if w is not None])
+
     def _shutdown_all():
+        watchdog.stop()
         # 1) 창을 모두 닫는다(메인, 앵커, 위젯). 재시작 시 새 프로세스는 세마포어를 얻은 뒤에 창을 만들므로 창이 겹치지 않는다.
         window_manager.shutdown()
         try:
@@ -265,6 +272,7 @@ def run_webview2(single_inst):
 
     # 두 번째 실행이 보낸 "창 열기" 신호를 받으면 메인 창을 열거나 앞으로 가져온다
     single_inst.start_open_listener(window_manager.show_main)
+    watchdog.start()
 
     try:
         window_manager.run(WEBVIEW_PROFILE_DIR)
