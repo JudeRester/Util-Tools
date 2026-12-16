@@ -119,6 +119,17 @@ def app_cleanup():
         core.logger.log_error("Lifecycle", f"종료 정리 중 예외 발생: {ex}", exc=ex)
 
 
+def cleanup_webview_orphans():
+    """WEBVIEW_PROFILE_DIR 을 쓰는데 호스트가 없는 msedgewebview2.exe 를 종료한다 (core/webview_orphans.py)."""
+    try:
+        from core import webview_orphans
+        killed = webview_orphans.cleanup_orphans(WEBVIEW_PROFILE_DIR)
+        if killed:
+            core.logger.log_warn("Lifecycle", f"[Lifecycle] 남아 있던 WebView2 프로세스 정리: {killed}")
+    except Exception as e:
+        core.logger.log_warn("Lifecycle", f"[Lifecycle] WebView2 고아 프로세스 정리 실패: {e}")
+
+
 def main():
     bootstrap()
     # 0. 중복 실행 방지: Windows Named Semaphore 락 획득 검사
@@ -130,6 +141,13 @@ def main():
         core.logger.log_warn("Lifecycle", "[Lifecycle] 프로그램이 이미 실행 중입니다. 기존 인스턴스를 활성화하고 프로세스를 종료합니다.")
         single_inst.activate_existing_window()
         sys.exit(0)
+
+    # 이 앱의 WebView2 프로필을 쓰는 고아 프로세스 정리. 단일 인스턴스 잠금을 얻은 뒤에만 한다.
+    if APP_MODE == "webview2":
+        cleanup_webview_orphans()   # 새 WebView2 가 남아 있는(멈췄을 수 있는) 이전 브라우저 프로세스에 붙지 않게 먼저 정리
+    else:
+        import threading as _threading
+        _threading.Thread(target=cleanup_webview_orphans, name="WebviewOrphanCleanup", daemon=True).start()
 
     core.logger.log_info("Lifecycle", f"[Lifecycle] 실행 모드: {APP_MODE} (RPC 어댑터: {rpc.adapter_name()}, eel 로드됨: {'eel' in sys.modules})")
     if APP_MODE == "webview2":
@@ -250,7 +268,16 @@ def run_webview2(single_inst):
         except Exception:
             pass
         adapter.dispatcher.stop()
-        # 3) 서비스 종료, WAL 체크포인트, 세마포어 해제
+        # 3) 이 프로세스의 WebView2 가 스스로 끝나기를 잠시 기다리고, 남은 것만 종료한다(폴백).
+        #    세마포어를 놓기 전에 해야 재시작으로 뜬 새 앱이 이전 브라우저 프로세스에 붙지 않는다.
+        try:
+            from core import webview_orphans
+            leftover = webview_orphans.cleanup_after_exit(WEBVIEW_PROFILE_DIR)
+            if leftover:
+                core.logger.log_warn("Lifecycle", f"[Lifecycle] 종료 후 남은 WebView2 프로세스 정리: {leftover}")
+        except Exception as e:
+            core.logger.log_warn("Lifecycle", f"[Lifecycle] WebView2 종료 정리 실패: {e}")
+        # 4) 서비스 종료, WAL 체크포인트, 세마포어 해제
         app_cleanup()
 
     shutdown_all = core.lifecycle.run_once(_shutdown_all)

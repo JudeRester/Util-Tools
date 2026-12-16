@@ -69,6 +69,7 @@ hidden_imports = [
     'core.app_mode',
     'core.window_manager',
     'core.hang_watchdog',
+    'core.webview_orphans',
     'core.lazy',
     'core.lifecycle',
     'core.dialogs',
