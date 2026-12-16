@@ -189,7 +189,7 @@ class EdgeWidgetManager:
         preset = HANDLE_PRESETS.get(self.config.handle_size, HANDLE_PRESETS[DEFAULT_HANDLE_PRESET])
         return preset["height"]
 
-    def create_window(self, eel_port: int) -> webview.Window:
+    def create_window(self, eel_port: int, js_api: Any = None) -> webview.Window:
         """pywebview 창 생성 (프레임리스, 상단 고정, 초기 화면 가장자리 안착)."""
         url = f"http://127.0.0.1:{eel_port}/widget.html"
 
@@ -223,7 +223,7 @@ class EdgeWidgetManager:
             on_top=True,
             easy_drag=False,
             background_color="#1e1e2d",
-            js_api=EdgeWidgetApi(self)
+            js_api=js_api if js_api is not None else EdgeWidgetApi(self)  # webview2 모드: rpc 함수와 합친 UnifiedApi
         )
 
         self.window.events.shown += self._on_window_shown

@@ -45,13 +45,14 @@ def build_handle_size_menu_items(make_action, is_checked):
 
 
 class TrayManager:
-    def __init__(self, base_dir=None, start_options=None, on_exit=None, edge_manager=None):
+    def __init__(self, base_dir=None, start_options=None, on_exit=None, edge_manager=None, window_manager=None):
         global _tray_instance
         _tray_instance = self
         self.base_dir = base_dir or BUNDLE_DIR
         self.start_options = start_options or {}
         self.on_exit = on_exit
         self.edge_manager = edge_manager
+        self.window_manager = window_manager   # webview2 모드: core.window_manager.WindowManager. Eel 모드는 None
         self.ico_file = ICON_PATH
         self.tray_icon = None
 
@@ -85,7 +86,13 @@ class TrayManager:
         return img
 
     def open_or_show_window(self):
-        """창 열기 또는 다시 띄우기"""
+        """메인 창 열기/앞으로 가져오기. webview2 모드는 WindowManager, Eel 모드는 rpc.show 로 브라우저 창을 연다."""
+        if self.window_manager is not None:
+            try:
+                self.window_manager.show_main()
+            except Exception as e:
+                print(f"[TrayManager] 메인 창 열기 실패: {e}")
+            return
         try:
             rpc.show('index.html')
         except Exception:
@@ -123,8 +130,10 @@ class TrayManager:
     def start(self):
         """서버 스레드 및 트레이 아이콘 메시지 루프를 백그라운드로 비차단 시작"""
         # 1. Eel 서버를 백그라운드 스레드에서 시작
-        eel_thread = threading.Thread(target=self.run_eel_server, name="EelServerThread", daemon=True)
-        eel_thread.start()
+        # webview2 모드는 core/http_server.py 를 main.py 가 시작한다
+        if self.window_manager is None:
+            eel_thread = threading.Thread(target=self.run_eel_server, name="EelServerThread", daemon=True)
+            eel_thread.start()
 
         # 2. 시스템 트레이 메뉴 구성
         def _get_edge_mgr():
