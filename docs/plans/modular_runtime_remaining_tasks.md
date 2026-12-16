@@ -3,7 +3,8 @@
 Phase A~B(Task 1~12, v0.24.0)는 `develop` 에 병합됐다. 아래는 Eel 제거 단계(Phase C)에서 지킬 조건이다.
 상세 계획과 진행 현황은 GitHub 이슈 #1 을 따른다.
 
-## Task 13. PoC 게이트
+## Task 13. PoC 게이트 (완료)
+결과와 계획 변경 사항은 `docs/plans/webview2_poc_report.md` 에 있다. 재현: `python scripts/poc/run_poc.py`.
 측정 항목: js_api 대용량 페이로드, `evaluate_js` 처리량, 파일 대화상자 백엔드(스레드/STA), `private_mode=False` + `storage_path`, 앵커 창 비용(프로세스/메모리), gevent 제거, 미디어 GET 인증 방식.
 결과는 `docs/plans/webview2_poc_report.md` 에 쓴다.
 
