@@ -29,6 +29,7 @@ DEFAULT_PORT_SPAN = 40
 SETTINGS_KEY = "http_port"
 BRIDGE_FILENAME = "eel_bridge.js"
 NO_CACHE_SUFFIXES = (".html", ".htm", ".js", ".css", ".json")
+MAX_DRAIN_BYTES = 8 * 1024 * 1024   # 읽지 않은 요청 본문을 응답 후 버리는 상한(넘으면 그냥 닫는다)
 
 
 # ---------------------------------------------------------------------------
@@ -105,6 +106,76 @@ class PortUnavailableError(OSError):
     pass
 
 
+class _CountingInput:
+    """wsgi.input 을 감싸 읽은 바이트 수를 센다."""
+
+    def __init__(self, stream, length: int):
+        self._stream = stream
+        self.remaining = max(0, length)
+
+    def read(self, size: int = -1) -> bytes:
+        if self.remaining <= 0:
+            return b""
+        size = self.remaining if size is None or size < 0 else min(size, self.remaining)
+        data = self._stream.read(size)
+        self.remaining -= len(data)
+        return data
+
+    def readline(self, size: int = -1) -> bytes:
+        if self.remaining <= 0:
+            return b""
+        size = self.remaining if size is None or size < 0 else min(size, self.remaining)
+        data = self._stream.readline(size)
+        self.remaining -= len(data)
+        return data
+
+    def readlines(self, hint: int = -1):
+        return list(iter(self.readline, b""))
+
+    def __iter__(self):
+        return iter(self.readline, b"")
+
+    def drain(self, limit: int) -> None:
+        while 0 < self.remaining <= limit:
+            if not self.read(min(65536, self.remaining)):
+                break
+
+
+class _ResultWithDrain:
+    def __init__(self, result, body: _CountingInput):
+        self._result = result
+        self._body = body
+
+    def __iter__(self):
+        return iter(self._result)
+
+    def close(self):
+        try:
+            close = getattr(self._result, "close", None)
+            if close is not None:
+                close()
+        finally:
+            # 거부 응답(403/413)처럼 본문을 읽지 않고 끝난 요청은 남은 본문을 읽어 버린다.
+            # Windows 는 읽지 않은 데이터가 남은 소켓을 닫으면 RST 를 보내 클라이언트가 응답을 받지 못한다(WinError 10053/10054).
+            try:
+                self._body.drain(MAX_DRAIN_BYTES)
+            except Exception:
+                pass
+
+
+def drain_unread_body(app):
+    """요청 본문을 다 읽지 않은 응답 뒤에 남은 본문을 버리는 WSGI 미들웨어."""
+    def wrapped(environ, start_response):
+        try:
+            length = int(environ.get("CONTENT_LENGTH") or 0)
+        except ValueError:
+            length = 0
+        body = _CountingInput(environ["wsgi.input"], length)
+        environ["wsgi.input"] = body
+        return _ResultWithDrain(app(environ, start_response), body)
+    return wrapped
+
+
 class HttpServer:
     def __init__(self, web_dir: str = WEB_DIR, settings_path: str = APP_SETTINGS_PATH,
                  port_start: int = DEFAULT_PORT_START, port_span: int = DEFAULT_PORT_SPAN):
@@ -166,7 +237,7 @@ class HttpServer:
         last_error: Optional[Exception] = None
         for port in port_candidates(read_saved_port(self.settings_path), self.port_start, self.port_span):
             try:
-                return make_server("127.0.0.1", port, self.app, _ThreadedWSGIServer, _QuietHandler)
+                return make_server("127.0.0.1", port, drain_unread_body(self.app), _ThreadedWSGIServer, _QuietHandler)
             except OSError as exc:
                 last_error = exc
         raise PortUnavailableError(f"바인딩할 포트가 없습니다: {last_error}")
