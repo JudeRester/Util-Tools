@@ -19,6 +19,16 @@ function escapeHtmlAttr(str) {
         .replace(/"/g, '&quot;');
 }
 
+// 로컬 HTTP 라우트(POST/DELETE)용 세션 토큰. 프로세스마다 달라서 한 번 받아 캐시한다 (core/http_security.py).
+let _httpSessionToken = '';
+async function getHttpSessionToken() {
+    if (_httpSessionToken) return _httpSessionToken;
+    if (window.eel && typeof eel.get_session_token === 'function') {
+        _httpSessionToken = await eel.get_session_token()();
+    }
+    return _httpSessionToken;
+}
+
 function escapeJsString(str) {
     if (!str) return '';
     return String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'");

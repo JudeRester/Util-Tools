@@ -23,7 +23,7 @@ from typing import List, Dict, Any, Optional, Tuple
 
 from bottle import BaseRequest, request, response
 from PIL import Image
-from core import rpc
+from core import http_security, rpc
 from core import dialogs
 from core.lazy import LazyImport
 
@@ -95,25 +95,12 @@ MAX_TOTAL_PIXELS = 30_000_000               # 최대 총 픽셀 한도 (30M px)
 ALLOWED_IMAGE_FORMATS = {"PNG", "JPEG", "JPG", "WEBP", "BMP", "TIFF"}
 
 # 프로세스 격리 세션 토큰 (로컬 CSRF 및 비인가 루프백 POST 완벽 차단)
-OCR_SESSION_TOKEN = secrets.token_hex(16)
+OCR_SESSION_TOKEN = http_security.SESSION_TOKEN  # 공용 세션 토큰(core/http_security.py)
 
 
-def _is_safe_local_request(require_token: bool = False) -> bool:
-    """루프백 IP, 로컬 호스트 및 세션 토큰 검증 (Same-Origin / Loopback / CSRF 방어)"""
-    client_ip = request.environ.get("REMOTE_ADDR", "")
-    if client_ip not in ("127.0.0.1", "::1", "localhost"):
-        return False
-    host = request.headers.get("Host", "")
-    if not (host.startswith("localhost") or host.startswith("127.0.0.1")):
-        return False
-    sec_fetch_site = request.headers.get("Sec-Fetch-Site", "")
-    if sec_fetch_site and sec_fetch_site not in ("same-origin", "none", "same-site"):
-        return False
-    if require_token:
-        token = request.headers.get("X-UtilTools-Token", "")
-        if not token or not secrets.compare_digest(token, OCR_SESSION_TOKEN):
-            return False
-    return True
+def _is_safe_local_request(require_token: bool = False, require_cookie: bool = False) -> bool:
+    """루프백/Host/포트/Sec-Fetch-Site 검사. 변경 요청은 토큰, 미디어 GET 은 세션 쿠키를 추가로 요구한다 (core/http_security.py)."""
+    return http_security.is_safe_request(require_token=require_token, require_cookie=require_cookie)
 
 
 def _json_error_response(status_code: int, error_code: str, message: str) -> str:
@@ -713,6 +700,9 @@ def get_ocr_thumbnail(thumb_id: int):
     """
     디스크에 저장된 OCR 썸네일 이미지 스트리밍
     """
+    if not _is_safe_local_request(require_cookie=True):
+        return _json_error_response(403, "INVALID_SESSION", "세션이 유효하지 않습니다.")
+
     file_name = f"thumb_{thumb_id}.jpg"
     file_path = os.path.join(OCR_THUMBS_DIR, file_name)
     if not os.path.exists(file_path):
@@ -726,7 +716,7 @@ def get_ocr_source_preview(source_id: str):
     source_id에 해당하는 원본 이미지 바이너리 프리뷰 스트리밍
     (TIFF 등 브라우저 비표준 포맷 또는 회전 요청 시 동적 변환 제공)
     """
-    if not _is_safe_local_request():
+    if not _is_safe_local_request(require_cookie=True):
         return _json_error_response(403, "INVALID_SESSION", "접근이 거부되었습니다.")
 
     src = _source_registry.get(source_id)

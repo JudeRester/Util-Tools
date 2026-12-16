@@ -8,6 +8,7 @@ from core import rpc
 from core.paths import WEB_DIR, APP_DIR, BUNDLE_DIR, BROWSER_PROFILE_DIR
 import core.logger
 import core.lifecycle
+import core.http_security
 import core.modules
 from core.single_instance import ENV_RESTARTING, RESTART_WAIT_SECONDS
 
@@ -125,6 +126,7 @@ def main():
     # 1. Eel 가용 포트 탐색 및 주입
     assigned_port = discover_available_port(8000, 50)
     start_options['port'] = assigned_port
+    core.http_security.set_server_port(assigned_port)  # Host 헤더 포트 검사용
 
     edge_manager = EdgeWidgetManager()
     try:

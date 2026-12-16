@@ -228,6 +228,9 @@
       "get_run_detail": [
         "web/js/whisper.js"
       ],
+      "get_session_token": [
+        "web/js/app.js"
+      ],
       "get_stock_connection_config": [
         "web/js/widget.js"
       ],
@@ -690,6 +693,9 @@
       ],
       "get_run_detail": [
         "services/whisper_service.py"
+      ],
+      "get_session_token": [
+        "services/system_service.py"
       ],
       "get_stock_connection_config": [
         "services/stock_service.py"
