@@ -461,7 +461,7 @@ def open_email_attachment(email_id, attachment_index=0, filename=None):
 
 @rpc.expose
 def save_email_attachment_dialog(email_id, attachment_index=0, filename=None):
-    """첨부파일 1건 다른 이름으로 저장 (Tkinter 파일 저장 대화상자)"""
+    """첨부파일 1건 다른 이름으로 저장 (파일 저장 대화상자)"""
     try:
         attachments = _extract_attachments_for_email(email_id)
         if not attachments:
@@ -561,7 +561,7 @@ def get_email_categories():
 
 @rpc.expose
 def import_eml_files_dialog():
-    """Tkinter 파일 다이얼로그를 통해 여러 EML 파일을 선택하여 SQLite DB에 추가"""
+    """파일 다이얼로그를 통해 여러 EML 파일을 선택하여 SQLite DB에 추가"""
     
     file_paths = dialogs.open_files(
         title="가져올 .eml 이메일 파일들을 선택하세요",

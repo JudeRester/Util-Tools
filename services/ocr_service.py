@@ -870,7 +870,7 @@ def delete_ocr_source_endpoint(source_id: str):
 @rpc.expose
 def open_ocr_file_dialog() -> Dict[str, Any]:
     """
-    백엔드 네이티브 Windows 파일 선택 대화상자(tkinter)
+    백엔드 네이티브 Windows 파일 선택 대화상자(core/dialogs.py)
     선택된 파일의 실제 경로는 백엔드 Source Registry에만 보관하고,
     프론트엔드에는 안전한 opaque source_id 및 이미지 메타데이터만 반환합니다.
     """
