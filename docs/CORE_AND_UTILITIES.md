@@ -236,6 +236,13 @@ env_isolation.bootstrap()
 - **반환 경로**: Windows 형식(`C:\...`). 이전 tkinter 는 `C:/...` 였다. 서비스 코드에서 `/` 로 경로를 나누는 곳은 없다.
 - **테스트**: `tests/test_dialogs.py`(변환, 호출 23곳의 filetypes 변환, tkinter 미사용, 실제 대화상자 11개: 제목 표시, 경로 입력, 취소, 여러 파일, 기본 확장자, 초기 이름, 덮어쓰기 확인, 폴더, 작업자 스레드, 직렬화), `scripts/test_app_webview2_functional.py` 1b(실제 앱에서 RPC 로 연 대화상자, 열려 있는 동안 다른 RPC 응답).
 
+### 1-18. localStorage 이전 (Eel → webview2, `core/storage_migration.py`)
+- **이유**: localStorage 는 브라우저 프로필 안에 있어서(`data/browser_profile`, `data/webview_profile`) 모드를 바꾸면 보이지 않는다. 백엔드에 사본이 없는 값(JS 러너 코드, Markdown 내용, Mermaid 코드, 위젯 메모, 화면 배치, 캘린더 캐시 등, 약 40개 키)을 옮긴다. 키 목록을 고정하지 않고 origin 의 localStorage 전체를 옮긴다.
+- **내보내기(Eel 모드)**: `web/js/app.js` 가 시작 3초 뒤, 30초마다, 창이 가려지거나 닫힐 때 `export_local_storage(items, origin)` 을 부른다. 내용이 바뀌었을 때만 보낸다. `data/webview_migration/localstorage_export.json` 에 원자적으로 쓴다(값은 문자열만, 상한 50MB).
+- **가져오기(webview2 모드)**: 스냅샷이 있고 아직 가져오지 않았으면 `core/http_server.py` 가 `/eel.js` 앞에 `window.__UT_LS_IMPORT` 를 붙인다(`<` 는 `\u003c` 로 이스케이프). 브리지는 앱 스크립트보다 먼저 실행되어 **비어 있는 키만** 채우고(이미 있는 값은 덮어쓰지 않음) `mark_local_storage_imported(applied, skipped)` 로 `localstorage_imported.json` 을 남긴다. 이후에는 붙이지 않는다.
+- **한계(릴리스 노트에 적는다)**: 이 버전의 Eel 모드를 한 번도 실행하지 않고 webview2 로 바로 바꾸면 옮길 데이터가 없다. 한 번 가져온 뒤 Eel 모드에서 바꾼 값은 다시 옮기지 않는다. webview2 → Eel 방향은 옮기지 않는다.
+- **테스트**: `tests/test_storage_migration.py`, `tests/test_frontend_storage_migration.py`(Eel 서버 + 헤드리스 Chrome 에서 실제 내보내기, 브리지에서 빈 키만 채우기/한 번만 가져오기/Markdown 뷰어 표시), `scripts/test_app_webview2_functional.py` 5단계(실제 WebView2 앱).
+
 ---
 
 ## 2. ⚡ 메모리 최적화 및 유휴 자원 자동 회수 엔진

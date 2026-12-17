@@ -14,7 +14,8 @@ scripts/test_app_webview2_functional.py
   2. 두 번째 실행: 바로 끝나고 메인 창이 늘지 않음
   3. 메인 창 닫기: 앱 유지(위젯이 수명 소유자) → 두 번째 실행이 메인 창을 다시 만듦
   4. 재시작(restart_app): 기존 프로세스 종료 후 새 프로세스. 어느 순간에도 메인 창 2개 이상 없음, 같은 포트, localStorage 유지
-  5. 위젯 끄고 종료(shutdown_app) → 다시 시작: 위젯 없음, 숨김 앵커로 앱 유지, 메인 닫기 후 재생성
+  5. 위젯 끄고 종료(shutdown_app) → 다시 시작: 위젯 없음, 숨김 앵커로 앱 유지, 메인 닫기 후 재생성.
+     시작 전에 Eel 모드 스냅샷을 두면 새 앱이 빈 키만 가져오고 완료를 기록한다(localStorage 이전)
   6. 종료: 프로세스와 그 프로세스의 msedgewebview2.exe 가 모두 사라짐. 정상 종료에서는 WebView2 강제 종료 폴백이 쓰이지 않음
   7. 고아 정리: WebView2 를 멈추게(일시 정지) 한 뒤 앱만 강제 종료 → 다음 시작 때 남은 WebView2 가 정리되고 앱이 정상 동작
 종료 코드 0 통과, 1 실패. 마지막 줄 `RESULT {json}`.
@@ -343,8 +344,14 @@ def scenario():
     check("종료(shutdown_app): 프로세스 종료", wait_until(lambda: not (set(alive_app_pids()) & before), timeout=40))
     check("종료 후 메인/위젯 창 없음", not windows_of(set(known_pids), MAIN_TITLE) and not windows_of(set(known_pids), WIDGET_TITLE))
 
+    from core import storage_migration
+    storage_migration.save_export({"ut_e2e": "eel-value", "ut_e2e_from_eel": "# Eel 에서 온 값"}, "http://localhost:8000")
     launch("app2")
     check("위젯 꺼짐: 메인 창이 뜬다", wait_until(lambda: len(app_windows(MAIN_TITLE)) == 1, timeout=60))
+    js_ready("/index.html")
+    check("localStorage 이전: 빈 키는 Eel 값으로 채움", cdp_eval("/index.html", "localStorage.getItem('ut_e2e_from_eel')") == "# Eel 에서 온 값")
+    check("localStorage 이전: 이미 있던 값은 유지", cdp_eval("/index.html", "localStorage.getItem('ut_e2e')") == "kept")
+    check("localStorage 이전: 완료 기록", wait_until(storage_migration.import_done, timeout=15))
     time.sleep(2.0)
     check("위젯 꺼짐: 위젯 창 없음", len(app_windows(WIDGET_TITLE, visible_only=False)) == 0)
     check("위젯 꺼짐: 숨김 앵커 창 1개", len(app_windows(ANCHOR_TITLE, visible_only=False)) == 1 and len(app_windows(ANCHOR_TITLE)) == 0)
