@@ -222,7 +222,10 @@ class HttpServer:
             # 브리지가 로드 시점에 eel.<fn> 스텁을 만들 수 있도록 노출된 RPC 함수 이름을 앞에 붙인다(Eel 의 /eel.js 와 같은 역할).
             names = json.dumps(sorted(rpc.exposed_functions()), ensure_ascii=True)
             bottle.response.content_type = "application/javascript; charset=utf-8"
-            return f"window.__UT_RPC_NAMES={names};\n".encode("utf-8") + body
+            # Eel 모드에서 내보낸 localStorage 가 아직 가져오지 않은 상태면 함께 붙인다(core/storage_migration.py)
+            from core import storage_migration
+            prefix = f"window.__UT_RPC_NAMES={names};\n" + storage_migration.bridge_prefix()
+            return prefix.encode("utf-8") + body
 
         @app.route("/")
         def index():

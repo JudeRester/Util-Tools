@@ -13,6 +13,9 @@
  * 호출은 pywebview.api 가 준비될 때까지 대기했다가 실행된다.
  *
  * Python → JS 는 core/rpc_webview.py 의 PushDispatcher 가 `window.__ut_dispatch([[name, args], ...])` 를 evaluate_js 한다.
+ *
+ * localStorage 이전: 서버가 window.__UT_LS_IMPORT({키: 값}) 를 앞에 붙였으면(Eel 모드 스냅샷, 아직 가져오지 않음)
+ * 비어 있는 키만 채우고 이미 있는 값은 덮어쓰지 않는다. 그다음 mark_local_storage_imported 로 완료를 기록한다.
  */
 (function () {
     'use strict';
@@ -100,6 +103,30 @@
             }
         }
     };
+
+    // ---- localStorage 이전 (앱 스크립트보다 먼저 실행된다) ----------------------------------
+    const lsImport = window.__UT_LS_IMPORT;
+    if (lsImport && typeof lsImport === 'object') {
+        let applied = 0, skipped = 0;
+        Object.keys(lsImport).forEach(key => {
+            try {
+                if (window.localStorage.getItem(key) === null) {
+                    window.localStorage.setItem(key, String(lsImport[key]));
+                    applied++;
+                } else {
+                    skipped++;
+                }
+            } catch (err) {
+                skipped++;
+                console.warn('localStorage 이전 실패:', key, err);
+            }
+        });
+        try { delete window.__UT_LS_IMPORT; } catch (e) { window.__UT_LS_IMPORT = undefined; }
+        window.__UT_LS_IMPORT_RESULT = { applied, skipped };
+        if (typeof eel.mark_local_storage_imported === 'function') {
+            eel.mark_local_storage_imported(applied, skipped)().catch(err => console.warn('localStorage 이전 기록 실패:', err));
+        }
+    }
 
     window.eel = eel;
 })();
