@@ -45,6 +45,14 @@ from core.paths import APP_SETTINGS_PATH, WIDGET_CONFIG_PATH  # noqa: E402
 APP_EXE = os.environ.get("UTILTOOLS_E2E_EXE", "").strip()
 APP_PROCESS_NAME = os.path.basename(APP_EXE).lower() if APP_EXE else "python.exe"
 
+
+def expected_module_count():
+    """소스 실행은 23개. exe 는 빌드 프로필마다 다르므로 번들에 들어간 manifest 수를 기준으로 한다."""
+    if not APP_EXE:
+        return 23
+    modules_dir = os.path.join(os.path.dirname(APP_EXE), "_internal", "modules")
+    return sum(1 for name in os.listdir(modules_dir) if os.path.isfile(os.path.join(modules_dir, name, "manifest.json")))
+
 MAIN_TITLE = "Utility Toolkit"
 WIDGET_TITLE = "UtilTools_EdgeWidget"
 ANCHOR_TITLE = "UtilTools_LifetimeAnchor"
@@ -270,7 +278,8 @@ def scenario():
     log_text = wait_until(lambda: "eel" in read_logs() and read_logs(), timeout=10) or read_logs()
     check("webview2 모드에서 eel 이 로드되지 않음(시작 로그)", "webview2" in log_text and "eel 로드됨: False" in log_text,
           next((l for l in log_text.splitlines() if "실행 모드" in l), ""))
-    check("RPC: get_modules 23개", cdp_eval("/index.html", "eel.get_modules()().then(r => r.data.length)") == 23)
+    module_count = cdp_eval("/index.html", "eel.get_modules()().then(r => r.data.length)")
+    check(f"RPC: get_modules {expected_module_count()}개", module_count == expected_module_count(), module_count)
     check("네비게이션이 그려짐", (cdp_eval("/index.html", "document.querySelectorAll('#tab-btn-wrapper .tab-btn').length") or 0) > 3)
     check("위젯: 위젯 API 와 rpc 함수 모두 호출 가능",
           cdp_eval("/widget.html", "pywebview.api.get_state().then(s => typeof s === 'object')") is True
