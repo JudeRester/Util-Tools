@@ -49,6 +49,9 @@ Phase A~B(Task 1~12, v0.24.0)는 `develop` 에 병합됐다. 아래는 Eel 제�
 - 보류(Option A): OCR 탭에서 `keydown` Ctrl+V 와 붙여넣기 버튼을 `e.preventDefault()` 로 막고 Python `PIL.ImageGrab.grabclipboard()` 로 읽는 우회. Chromium 이 스위치를 없애거나 `scripts/test_webview_paste_functional.py` 가 실패하면 적용한다.
 - IT/보안 담당에 Privacy-i 와 WebView2 의 교착을 알리고 업데이트 또는 `msedgewebview2.exe` 예외를 요청하는 것이 근본 해결이다.
 
+## Task 17 (대화상자 완료)
+- pythonnet Windows Forms 백엔드로 확정했고 tkinter 의존성을 제거했다(`docs/CORE_AND_UTILITIES.md` 1-17).
+
 ## Task 16 메모 (사용자 지시 반영)
 - WebView2 프로필 폴더는 `DATA_DIR/webview_profile`(`core/paths.py`) 로 둔다. 기존 `BROWSER_PROFILE_DIR` 및 `.gitignore` 의 `/data/` 와 맞춘다.
 

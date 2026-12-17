@@ -9,6 +9,8 @@ scripts/test_app_webview2_functional.py
 
 시나리오
   1. 시작: 메인 창 1개 + 위젯 1개, eel 미로드, 브리지/RPC/모듈 동작
+  1b. 파일 대화상자(WinForms): 페이지에서 RPC 로 연 열기/폴더 대화상자가 앱 프로세스에 제목대로 뜨고, 열려 있는 동안에도
+      다른 RPC 가 응답하며, 닫으면 cancelled 를 돌려준다(tkinter 미사용)
   2. 두 번째 실행: 바로 끝나고 메인 창이 늘지 않음
   3. 메인 창 닫기: 앱 유지(위젯이 수명 소유자) → 두 번째 실행이 메인 창을 다시 만듦
   4. 재시작(restart_app): 기존 프로세스 종료 후 새 프로세스. 어느 순간에도 메인 창 2개 이상 없음, 같은 포트, localStorage 유지
@@ -268,6 +270,21 @@ def scenario():
         port_before = json.load(f).get("http_port")
     check("HTTP 포트가 18760 대역이고 저장됨", isinstance(port_before, int) and 18760 <= port_before < 18800, port_before)
     cdp_eval("/index.html", "localStorage.setItem('ut_e2e', 'kept'); true")
+
+    # 1b. 파일 대화상자
+    for rpc_name, title in (("select_file_dialog", "실행할 프로그램/파일 선택"), ("select_folder_dialog", "숏컷으로 등록할 폴더 선택")):
+        cdp_eval("/index.html", f"window.__dlg = null; eel.{rpc_name}()().then(r => {{ window.__dlg = r; }}); true")
+        dialog = wait_until(lambda: (windows_of(set(alive_app_pids()), title, visible_only=True) or [None])[0], timeout=20)
+        check(f"대화상자({rpc_name}): 앱 프로세스에 제목대로 뜬다", bool(dialog), title)
+        if dialog:
+            klass = ctypes.create_unicode_buffer(64)
+            user32.GetClassNameW(dialog, klass, 64)
+            check(f"대화상자({rpc_name}): Windows 공용 대화상자(#32770)", klass.value == "#32770", klass.value)
+            check(f"대화상자({rpc_name}): 열려 있는 동안 다른 RPC 응답", cdp_eval("/index.html", "eel.get_session_token()().then(t => t.length)", timeout=10) == 32)
+            user32.PostMessageW(dialog, 0x0010, 0, 0)
+        result = wait_until(lambda: cdp_eval("/index.html", "window.__dlg", timeout=5), timeout=20)
+        check(f"대화상자({rpc_name}): 닫으면 cancelled", isinstance(result, dict) and result.get("status") == "cancelled", result)
+    check("앱 로그에 tkinter 언급 없음", "tkinter" not in read_logs().lower())
 
     # 2. 두 번째 실행
     code = second_instance("second1")

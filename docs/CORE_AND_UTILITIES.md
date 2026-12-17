@@ -229,6 +229,13 @@ env_isolation.bootstrap()
 - **회귀 확인**: `python scripts/test_webview_paste_functional.py`(실제 Ctrl+V: 이미지 → OCR, 텍스트 → 입력란). 실행하면 클립보드 내용이 바뀌므로 `unittest discover` 에는 넣지 않았다. Chromium 이 이 기능 스위치를 없애면 이 스크립트가 실패한다. 그때는 OCR 탭의 Ctrl+V/붙여넣기 버튼을 `keydown` 에서 막고 Python `PIL.ImageGrab.grabclipboard()` 로 읽는 우회(남은 작업 문서의 Option A)를 적용한다.
 - **테스트**: `tests/test_hang_watchdog.py`, `tests/test_webview_orphans.py`(실제 WebView2 를 일시 정지시켜 고아를 만들고, 다른 프로필의 살아 있는 앱은 건드리지 않는지 확인), `scripts/test_app_webview2_functional.py` 7단계.
 
+### 1-17. 파일 대화상자 백엔드 (`core/dialogs.py`, Windows Forms)
+- **결정**: tkinter 를 빼고 pythonnet(pywebview 가 이미 번들) 의 Windows Forms 대화상자를 쓴다. 호출 23곳이 모두 넘기는 `title` 이 그대로 표시된다. `UtilTools.spec` 의 hidden import 에서 `tkinter` 를 빼고 `excludes` 에 `tkinter`, `_tkinter` 를 넣었다.
+- **대응**: `open_file`/`open_files` → `OpenFileDialog`(`Multiselect`), `save_file` → `SaveFileDialog`(`FileName`=initialfile, `DefaultExt`, `AddExtension`, `OverwritePrompt`), `pick_folder` → pywebview 의 `OpenFolderDialog`(Vista `IFileDialog` + `FOS_PICKFOLDERS`, 제목 지원). pywebview 가 불러오는 런타임은 .NET Framework 4.8 이고, 여기의 `FolderBrowserDialog` 는 예전 트리 대화상자라 제목을 바꿀 수 없어 쓰지 않는다. `filetypes` 의 패턴은 `;`/공백 구분을 모두 받아 WinForms `Filter` 로 바꾼다(`to_filter`). `RestoreDirectory=True` 로 프로세스 현재 디렉터리를 바꾸지 않는다.
+- **스레드/앞 표시**: 대화상자마다 새 STA 스레드에서 열고 호출 스레드는 닫힐 때까지 기다린다(한 번에 하나). 앞 창(보통 앱 창) 가운데에 불투명 1x1 px TopMost 소유자 창을 두고 그 소유로 연다. `Opacity` 를 1 미만으로 하면 layered 창이 되어 `WS_EX_TOPMOST` 가 남지 않았다(측정). 또 Windows 는 포그라운드가 아닌 프로세스의 창을 TopMost 로 올리지 않는다(`SetWindowPos` 는 성공을 돌려줘도 무시). 실제 앱에서는 사용자가 방금 앱 창을 눌렀으므로 해당하지 않는다.
+- **반환 경로**: Windows 형식(`C:\...`). 이전 tkinter 는 `C:/...` 였다. 서비스 코드에서 `/` 로 경로를 나누는 곳은 없다.
+- **테스트**: `tests/test_dialogs.py`(변환, 호출 23곳의 filetypes 변환, tkinter 미사용, 실제 대화상자 11개: 제목 표시, 경로 입력, 취소, 여러 파일, 기본 확장자, 초기 이름, 덮어쓰기 확인, 폴더, 작업자 스레드, 직렬화), `scripts/test_app_webview2_functional.py` 1b(실제 앱에서 RPC 로 연 대화상자, 열려 있는 동안 다른 RPC 응답).
+
 ---
 
 ## 2. ⚡ 메모리 최적화 및 유휴 자원 자동 회수 엔진
