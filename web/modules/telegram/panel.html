@@ -1,0 +1,184 @@
+<!-- 텔레그램 (봇 1:1 메시지 확인 & 전송) 탭 -->
+<section id="tab-telegram" class="tab-pane">
+  <style>
+    #tab-telegram .tg-wrap { display: flex; flex-direction: column; height: 100%; gap: 12px; }
+    #tab-telegram .tg-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    #tab-telegram .tg-status-badge {
+      display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px;
+      border-radius: 999px; font-size: 13px; background: var(--bg-card); color: var(--text-secondary);
+      border: 1px solid var(--border-color); cursor: pointer;
+    }
+    #tab-telegram .tg-dot { width: 9px; height: 9px; border-radius: 50%; background: #888; }
+    #tab-telegram .tg-dot.on { background: #2ec27e; }
+    #tab-telegram .tg-dot.off { background: #d14b4b; }
+    #tab-telegram .tg-dot.warn { background: #d9a441; }
+    #tab-telegram .tg-spacer { flex: 1; }
+
+    #tab-telegram .tg-view { display: none; flex: 1; min-height: 0; }
+    #tab-telegram .tg-view.active { display: flex; }
+
+    /* 설정 / 로그인 카드 */
+    #tab-telegram .tg-card {
+      background: var(--bg-card); border: 1px solid var(--border-color);
+      border-radius: var(--radius-md); padding: 20px; max-width: 520px; margin: 0 auto;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    #tab-telegram .tg-card h3 { margin: 0 0 4px; color: var(--text-primary); }
+    #tab-telegram .tg-field { display: flex; flex-direction: column; gap: 6px; }
+    #tab-telegram .tg-field label { font-size: 13px; color: var(--text-secondary); }
+    #tab-telegram .tg-input {
+      background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-primary);
+      border-radius: 8px; padding: 9px 12px; font-size: 14px; outline: none;
+    }
+    #tab-telegram .tg-input:focus { border-color: var(--accent-color); }
+    #tab-telegram .tg-hint { font-size: 12px; color: var(--text-secondary); line-height: 1.5; }
+    #tab-telegram .tg-actions { display: flex; gap: 8px; justify-content: flex-end; }
+    #tab-telegram .tg-inline-msg { font-size: 13px; min-height: 18px; }
+    #tab-telegram .tg-inline-msg.err { color: #e06c6c; }
+    #tab-telegram .tg-inline-msg.ok { color: #2ec27e; }
+
+    /* 대화 레이아웃 */
+    #tab-telegram .tg-chat { display: flex; gap: 12px; flex: 1; min-height: 0; }
+    #tab-telegram .tg-dialogs {
+      width: 280px; flex-shrink: 0; overflow-y: auto; border: 1px solid var(--border-color);
+      border-radius: var(--radius-md); background: var(--bg-secondary);
+    }
+    #tab-telegram .tg-dialog {
+      padding: 10px 12px; border-bottom: 1px solid var(--border-color); cursor: pointer;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    #tab-telegram .tg-dialog:hover { background: var(--bg-card-hover); }
+    #tab-telegram .tg-dialog.active { background: var(--accent-light); }
+    #tab-telegram .tg-dialog-top { display: flex; align-items: center; gap: 6px; }
+    #tab-telegram .tg-dialog-title { font-weight: 600; color: var(--text-primary); flex: 1;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #tab-telegram .tg-badge {
+      background: var(--accent-color); color: #fff; font-size: 11px; font-weight: 700;
+      border-radius: 999px; padding: 1px 7px; min-width: 18px; text-align: center;
+    }
+    #tab-telegram .tg-dialog-preview { font-size: 12px; color: var(--text-secondary);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    #tab-telegram .tg-conv { flex: 1; display: flex; flex-direction: column; min-width: 0;
+      border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
+    #tab-telegram .tg-conv-head { padding: 10px 14px; border-bottom: 1px solid var(--border-color);
+      font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 8px; }
+    #tab-telegram .tg-messages { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+    #tab-telegram .tg-msg { max-width: 75%; padding: 8px 12px; border-radius: 12px; font-size: 14px;
+      line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+    #tab-telegram .tg-msg.in { align-self: flex-start; background: var(--bg-card); color: var(--text-primary);
+      border-bottom-left-radius: 4px; }
+    #tab-telegram .tg-msg.out { align-self: flex-end; background: var(--accent-color); color: #fff;
+      border-bottom-right-radius: 4px; }
+    #tab-telegram .tg-msg-time { display: block; font-size: 11px; opacity: 0.6; margin-top: 3px; }
+    #tab-telegram .tg-msg-buttons { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+    #tab-telegram .tg-msg-btn { font-size: 12px; padding: 3px 9px; border-radius: 6px;
+      border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-secondary); }
+    #tab-telegram .tg-compose { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border-color); }
+    #tab-telegram .tg-compose textarea {
+      flex: 1; resize: none; height: 42px; max-height: 120px; background: var(--bg-primary);
+      border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 8px; padding: 10px 12px;
+      font-size: 14px; font-family: inherit; outline: none;
+    }
+    #tab-telegram .tg-compose textarea:focus { border-color: var(--accent-color); }
+
+    #tab-telegram .tg-empty { margin: auto; color: var(--text-secondary); text-align: center; padding: 30px; }
+    #tab-telegram .tg-load-more { text-align: center; padding: 6px; }
+  </style>
+
+  <div class="tg-wrap">
+    <!-- 상단 툴바 -->
+    <div class="tg-toolbar">
+      <div id="tg-status-badge" class="tg-status-badge" onclick="tgOpenConfig()" title="릴레이/로그인 상태">
+        <span class="tg-dot" id="tg-status-dot"></span>
+        <span id="tg-status-text">상태 확인 중…</span>
+      </div>
+      <div class="tg-spacer"></div>
+      <button class="btn btn-sm btn-secondary" onclick="tgRefreshDialogs()" title="대화 목록 새로고침">🔄 새로고침</button>
+      <button class="btn btn-sm btn-secondary" onclick="tgOpenLogoutModal()" title="릴레이 세션 로그아웃">로그아웃</button>
+      <button class="btn btn-sm btn-secondary" onclick="tgOpenConfig()" title="릴레이 설정">⚙️ 설정</button>
+    </div>
+
+    <!-- 설정 뷰 -->
+    <div id="tg-view-config" class="tg-view">
+      <div class="tg-card">
+        <h3>릴레이 연결 설정</h3>
+        <div class="tg-hint">
+          SSH <code>-L</code> 터널로 VM 릴레이에 접속합니다. 기본값은 <code>127.0.0.1:3421</code>입니다.
+          토큰은 릴레이와 동일한 값을 입력합니다.
+        </div>
+        <div class="tg-field">
+          <label for="tg-cfg-url">릴레이 URL</label>
+          <input id="tg-cfg-url" class="tg-input" type="text" placeholder="http://127.0.0.1:3421" spellcheck="false">
+        </div>
+        <div class="tg-field">
+          <label for="tg-cfg-ws">WebSocket URL</label>
+          <input id="tg-cfg-ws" class="tg-input" type="text" placeholder="ws://127.0.0.1:3421/ws" spellcheck="false">
+        </div>
+        <div class="tg-field">
+          <label for="tg-cfg-token">토큰 <span id="tg-token-state" class="tg-hint"></span></label>
+          <input id="tg-cfg-token" class="tg-input" type="password" placeholder="변경하지 않으려면 비워 두세요" autocomplete="off">
+        </div>
+        <div id="tg-cfg-msg" class="tg-inline-msg"></div>
+        <div class="tg-actions">
+          <button class="btn btn-secondary" onclick="tgGoChat()">대화로</button>
+          <button class="btn btn-primary" onclick="tgSaveConfig()">설정 저장</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 로그인 뷰 -->
+    <div id="tg-view-login" class="tg-view">
+      <div class="tg-card">
+        <h3>텔레그램 로그인</h3>
+        <div class="tg-hint">로그인 세션은 릴레이(VM)에만 저장됩니다. 이 PC에는 전화번호/코드가 저장되지 않습니다.</div>
+
+        <div id="tg-login-step-phone">
+          <div class="tg-field">
+            <label for="tg-login-phone">전화번호 (국가코드 포함)</label>
+            <input id="tg-login-phone" class="tg-input" type="tel" placeholder="+821012345678" autocomplete="off">
+          </div>
+        </div>
+
+        <div id="tg-login-step-code" style="display:none;">
+          <div class="tg-field">
+            <label for="tg-login-code">인증 코드</label>
+            <input id="tg-login-code" class="tg-input" type="text" inputmode="numeric" placeholder="앱/문자로 받은 코드" autocomplete="off">
+          </div>
+        </div>
+
+        <div id="tg-login-step-password" style="display:none;">
+          <div class="tg-field">
+            <label for="tg-login-password">2단계 인증 비밀번호</label>
+            <input id="tg-login-password" class="tg-input" type="password" placeholder="2FA 비밀번호" autocomplete="off">
+          </div>
+        </div>
+
+        <div id="tg-login-msg" class="tg-inline-msg"></div>
+        <div class="tg-actions">
+          <button class="btn btn-secondary" onclick="tgOpenConfig()">설정</button>
+          <button id="tg-login-btn" class="btn btn-primary" onclick="tgLoginAction()">코드 받기</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 대화 뷰 -->
+    <div id="tg-view-chat" class="tg-view">
+      <div class="tg-chat">
+        <div id="tg-dialogs" class="tg-dialogs">
+          <div class="tg-empty">대화를 불러오는 중…</div>
+        </div>
+        <div class="tg-conv">
+          <div id="tg-conv-head" class="tg-conv-head">대화를 선택하세요</div>
+          <div id="tg-messages" class="tg-messages">
+            <div class="tg-empty">왼쪽에서 봇 대화를 선택하면 메시지가 표시됩니다.</div>
+          </div>
+          <div class="tg-compose">
+            <textarea id="tg-compose-input" placeholder="메시지 입력 (Enter 전송, Shift+Enter 줄바꿈)" disabled></textarea>
+            <button id="tg-send-btn" class="btn btn-primary" onclick="tgSendAction()" disabled>전송</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

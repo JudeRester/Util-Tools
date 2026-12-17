@@ -241,6 +241,8 @@ function initTabOnDemand(tabName) {
             resumeCalendar();
         } else if (tabName === 'emails' && typeof resumeEmailViewer === 'function') {
             resumeEmailViewer();
+        } else if (tabName === 'telegram' && typeof resumeTelegramTab === 'function') {
+            resumeTelegramTab();
         }
         return;
     }
@@ -283,6 +285,9 @@ function initTabOnDemand(tabName) {
         case 'redmine':
             if (typeof initRedmineTab === 'function') initRedmineTab();
             break;
+        case 'telegram':
+            if (typeof initTelegramTab === 'function') initTelegramTab();
+            break;
         case 'slicer':
             if (typeof initImageSlicer === 'function') initImageSlicer();
             break;
@@ -323,6 +328,10 @@ function teardownTab(tabName) {
     } else if (tabName === 'qr') {
         if (typeof stopQrCamera === 'function') {
             stopQrCamera();
+        }
+    } else if (tabName === 'telegram') {
+        if (typeof teardownTelegramTab === 'function') {
+            teardownTelegramTab();
         }
     }
 

@@ -92,6 +92,7 @@ APP_SETTINGS_EXAMPLE_PATH = os.path.join(TEMPLATES_DIR, "app_settings.example.js
 WIDGET_CONFIG_PATH = os.path.join(DATA_DIR, "widget_config.json")
 STOCK_CONFIG_PATH = os.path.join(DATA_DIR, "stock_config.json")
 STOCK_MASTER_PATH = os.path.join(DATA_DIR, "stock_master.json")
+TELEGRAM_CONFIG_PATH = os.path.join(DATA_DIR, "telegram_config.json")   # 텔레그램 릴레이 URL/WS/토큰
 BROWSER_PROFILE_DIR = os.path.join(DATA_DIR, "browser_profile")
 WEBVIEW_PROFILE_DIR = os.path.join(DATA_DIR, "webview_profile")   # webview2 모드의 WebView2 사용자 데이터(localStorage, 쿠키, 캐시)
 WHISPER_MODELS_DIR = os.path.join(DATA_DIR, "models", "whisper")

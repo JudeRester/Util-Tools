@@ -45,7 +45,7 @@ class TestLazyLoading(unittest.TestCase):
         info = self.page.evaluate("eel.get_modules()().then(r => ({status: r.status, count: r.data.length, "
                                   "diff: r.data.find(m => m.id === 'diff')}))")
         self.assertEqual(info["status"], "success")
-        self.assertEqual(info["count"], 22)
+        self.assertEqual(info["count"], 23)
         self.assertEqual(info["diff"]["state"], "enabled")
         self.assertEqual(info["diff"]["frontend"]["panel"], "modules/diff/panel.html")
 
@@ -351,6 +351,43 @@ def _push(page, name, *args):
 
 
 @unittest.skipUnless(find_browser(), "Chrome/Edge 가 없다")
+class TestTelegramModule(unittest.TestCase):
+    """옵트인 모듈(telegram): 활성화하면 탭/패널/모달/스크립트가 오류 없이 마운트된다."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls._harness = FrontendHarness(
+            modules={"telegram": True},
+            app_settings={"active_tab_id": "system"})
+        cls.page = cls._harness.__enter__()
+        cls.page.open()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._harness.__exit__(None, None, None)
+
+    def test_disabled_by_default_but_enabled_here(self):
+        self.assertTrue(self.page.evaluate("AppModules.isTabEnabled('telegram')"))
+
+    def test_opening_tab_mounts_panel_modal_and_runs_init_without_console_errors(self):
+        self.page.mark()
+        self.page.evaluate("switchTab('telegram')")
+        self.page.wait_for(f"{ACTIVE_PANE} === 'tab-telegram'", timeout=30)
+        self.page.wait_for("typeof initTelegramTab === 'function'", timeout=10)
+        self.page.settle(0.8)
+        self.assertTrue(self.page.evaluate("!!document.getElementById('tab-telegram')"))
+        self.assertTrue(self.page.evaluate("!!document.querySelector('#module-modals > #tg-logout-modal')"))
+        # 백엔드 릴레이가 없으므로 설정 뷰로 떨어지며, 그 과정에서 콘솔 오류가 없어야 한다
+        self.assertEqual(self.page.console_errors(since_mark=True), [])
+
+    def test_push_handlers_are_registered(self):
+        self.page.evaluate("switchTab('telegram')")
+        self.page.wait_for(f"{ACTIVE_PANE} === 'tab-telegram'", timeout=30)
+        for name in ("on_telegram_message", "on_telegram_dialog_update", "on_telegram_ws_state"):
+            self.assertEqual(
+                self.page.evaluate(f"typeof (window.eel._exposed_functions['{name}'])"), "function", name)
+
+
 class TestEveryModuleIsLazy(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

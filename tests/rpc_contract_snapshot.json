@@ -1,7 +1,9 @@
 {
   "contract": {
     "errors": [],
-    "js_dynamic_access": [],
+    "js_dynamic_access": [
+      "web/js/telegram.js"
+    ],
     "js_handlers": {
       "on_backend_log": [
         "web/js/console.js"
@@ -23,6 +25,15 @@
       ],
       "on_imap_sync_progress": [
         "web/js/email_viewer.js"
+      ],
+      "on_telegram_dialog_update": [
+        "web/js/telegram.js"
+      ],
+      "on_telegram_message": [
+        "web/js/telegram.js"
+      ],
+      "on_telegram_ws_state": [
+        "web/js/telegram.js"
       ],
       "on_whisper_progress": [
         "web/js/whisper.js"
@@ -942,6 +953,33 @@
       ],
       "sync_redmine_issues": [
         "services/redmine_service.py"
+      ],
+      "telegram_dialogs": [
+        "services/telegram_service.py"
+      ],
+      "telegram_get_config": [
+        "services/telegram_service.py"
+      ],
+      "telegram_history": [
+        "services/telegram_service.py"
+      ],
+      "telegram_login_confirm": [
+        "services/telegram_service.py"
+      ],
+      "telegram_login_start": [
+        "services/telegram_service.py"
+      ],
+      "telegram_logout": [
+        "services/telegram_service.py"
+      ],
+      "telegram_save_config": [
+        "services/telegram_service.py"
+      ],
+      "telegram_send": [
+        "services/telegram_service.py"
+      ],
+      "telegram_status": [
+        "services/telegram_service.py"
       ],
       "test_imap_connection": [
         "services/imap_service.py"

@@ -262,7 +262,7 @@ def scenario():
     log_text = wait_until(lambda: "eel" in read_logs() and read_logs(), timeout=10) or read_logs()
     check("webview2 모드에서 eel 이 로드되지 않음(시작 로그)", "webview2" in log_text and "eel 로드됨: False" in log_text,
           next((l for l in log_text.splitlines() if "실행 모드" in l), ""))
-    check("RPC: get_modules 22개", cdp_eval("/index.html", "eel.get_modules()().then(r => r.data.length)") == 22)
+    check("RPC: get_modules 23개", cdp_eval("/index.html", "eel.get_modules()().then(r => r.data.length)") == 23)
     check("네비게이션이 그려짐", (cdp_eval("/index.html", "document.querySelectorAll('#tab-btn-wrapper .tab-btn').length") or 0) > 3)
     check("위젯: 위젯 API 와 rpc 함수 모두 호출 가능",
           cdp_eval("/widget.html", "pywebview.api.get_state().then(s => typeof s === 'object')") is True
