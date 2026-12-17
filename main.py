@@ -209,6 +209,9 @@ def main():
     edge_manager.start_guard()
 
     # 6. 메인 스레드: pywebview GUI 이벤트 루프 실행
+    #    위젯도 WebView2 이므로 붙여넣기 멈춤 방지 플래그를 적용한다(core/webview_flags.py)
+    from core import webview_flags
+    webview_flags.apply()
     try:
         webview.start(debug=False)
     finally:

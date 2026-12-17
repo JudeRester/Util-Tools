@@ -187,4 +187,6 @@ class WindowManager:
         options = self.start_options(storage_path, private_mode=False, debug=debug)
         os.makedirs(storage_path, exist_ok=True)
         self.configure_debug_port()
+        from core import webview_flags
+        webview_flags.apply()   # NonBlockingOsClipboardReads 끄기(붙여넣기 멈춤 방지, core/webview_flags.py)
         self.webview.start(**options)
