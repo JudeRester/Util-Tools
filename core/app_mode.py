@@ -5,7 +5,7 @@ main.py 가 다른 core/services 모듈보다 먼저 호출한다. RPC 어댑터
 그 전에 UTILTOOLS_RPC_ADAPTER 를 설정해야 webview2 모드에서 eel 이 임포트되지 않는다.
 이 모듈은 표준 라이브러리만 임포트한다.
 
-우선순위: 명령행 --mode → 환경 변수 UTILTOOLS_RPC_ADAPTER → 기본값 eel.
+우선순위: 명령행 --mode → 환경 변수 UTILTOOLS_RPC_ADAPTER → 기본값 webview2(Task 18 에서 전환, Eel 은 --mode=eel 로 Task 19 까지 남긴다).
 재시작(restart_app)은 같은 argv 와 환경으로 새 프로세스를 띄우므로 모드가 유지된다.
 """
 from __future__ import annotations
@@ -15,7 +15,7 @@ from typing import Optional, Sequence
 
 ENV_ADAPTER = "UTILTOOLS_RPC_ADAPTER"   # core.rpc.ADAPTER_ENV 와 같은 이름(여기서 core.rpc 를 임포트하지 않으려고 중복 정의)
 MODES = ("eel", "webview2")
-DEFAULT_MODE = "eel"
+DEFAULT_MODE = "webview2"
 
 
 class ModeError(ValueError):

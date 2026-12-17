@@ -59,6 +59,11 @@ Phase A~B(Task 1~12, v0.24.0)는 `develop` 에 병합됐다. 아래는 Eel 제�
 - 파일 대화상자가 Windows 기본 대화상자(WinForms)로 바뀌었다. 반환 경로가 역슬래시 형식이다.
 - 이 PC 의 Privacy-i 와 WebView2 159 의 클립보드 교착을 피하려고 WebView2 기능 `NonBlockingOsClipboardReads` 를 끈다.
 
+## Task 18 (완료)
+- 회귀 매트릭스: `docs/plans/regression_matrix.md`(범위, 실화면 확인, 의도한 모드 차이), 최근 결과 `docs/plans/regression_matrix_result.md`, 탭별 표 `docs/plans/regression_matrix_app.md`. 실행: `python scripts/run_regression_matrix.py --with-paste`.
+- 기본 실행 모드를 webview2 로 바꿨다. Eel 모드는 `--mode=eel` 로 Task 19 까지 남긴다.
+- 릴리스 노트 추가: 이 버전을 처음부터 webview2(기본)로 실행하면 Eel 저장값이 옮겨지지 않는다. 옮기려면 한 번 `--mode=eel` 로 실행한 뒤 다시 실행한다.
+
 ## Task 16 메모 (사용자 지시 반영)
 - WebView2 프로필 폴더는 `DATA_DIR/webview_profile`(`core/paths.py`) 로 둔다. 기존 `BROWSER_PROFILE_DIR` 및 `.gitignore` 의 `/data/` 와 맞춘다.
 

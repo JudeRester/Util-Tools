@@ -23,8 +23,9 @@ class TestParseMode(unittest.TestCase):
         self.assertEqual(app_mode.parse_mode(["--mode=WebView2 "], {}), "webview2")
         self.assertEqual(app_mode.parse_mode(["--other", "--mode=eel"], {app_mode.ENV_ADAPTER: "webview2"}), "eel")
         self.assertEqual(app_mode.parse_mode([], {app_mode.ENV_ADAPTER: "webview2"}), "webview2")
-        self.assertEqual(app_mode.parse_mode([], {}), "eel")
-        self.assertEqual(app_mode.parse_mode([], {app_mode.ENV_ADAPTER: "  "}), "eel")
+        self.assertEqual(app_mode.parse_mode([], {}), "webview2")
+        self.assertEqual(app_mode.parse_mode([], {app_mode.ENV_ADAPTER: "  "}), "webview2")
+        self.assertEqual(app_mode.parse_mode([], {app_mode.ENV_ADAPTER: "eel"}), "eel")
 
     def test_invalid_values_are_rejected(self):
         for argv, env in ((["--mode=chrome"], {}), (["--mode"], {}), (["--mode="], {}), ([], {app_mode.ENV_ADAPTER: "x"})):
@@ -88,8 +89,14 @@ class TestMainImportsByMode(unittest.TestCase):
         self.assertEqual(result["adapter"], "webview2")
         self.assertFalse(result["eel_after_bootstrap"])
 
-    def test_default_mode_still_uses_eel(self):
+    def test_default_mode_is_webview2_and_never_imports_eel(self):
         result = probe([])
+        self.assertEqual((result["mode"], result["adapter"]), ("webview2", "webview2"))
+        self.assertFalse(result["eel_after_bootstrap"])
+        self.assertFalse(result["gevent"])
+
+    def test_eel_mode_is_still_available_explicitly(self):
+        result = probe(["--mode=eel"])
         self.assertEqual((result["mode"], result["adapter"]), ("eel", "eel"))
         self.assertTrue(result["eel_after_bootstrap"])
 

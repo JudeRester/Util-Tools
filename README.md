@@ -210,7 +210,8 @@ pip install -r requirements.txt
 pythonw run.pyw
 
 # 또는 개발/디버깅용 콘솔 모드로 실행
-python main.py
+python main.py                 # webview2 모드(기본)
+python main.py --mode=eel      # Eel 모드(제거 예정)
 ```
 
 ---

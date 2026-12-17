@@ -87,7 +87,8 @@ pip install -r requirements.txt
 ### 4) 애플리케이션 실행 모드
 - **[개발/디버깅 모드]** (콘솔 로그 실시간 확인):
   ```powershell
-  python main.py
+  python main.py                 # webview2 모드(기본)
+python main.py --mode=eel      # Eel 모드(제거 예정, Task 19)
   ```
 - **[실제 운영/트레이 상주 모드]** (검은색 콘솔 창 없이 백그라운드 구동):
   ```powershell
