@@ -19,6 +19,8 @@ scripts/test_app_webview2_functional.py
   6. 종료: 프로세스와 그 프로세스의 msedgewebview2.exe 가 모두 사라짐. 정상 종료에서는 WebView2 강제 종료 폴백이 쓰이지 않음
   7. 고아 정리: WebView2 를 멈추게(일시 정지) 한 뒤 앱만 강제 종료 → 다음 시작 때 남은 WebView2 가 정리되고 앱이 정상 동작
 종료 코드 0 통과, 1 실패. 마지막 줄 `RESULT {json}`.
+
+패키징 검증: UTILTOOLS_E2E_EXE=<dist\\UtilTools\\UtilTools.exe> 를 주면 main.py 대신 그 exe 를 띄운다(같은 시나리오).
 """
 import ctypes
 import ctypes.wintypes as wt
@@ -39,6 +41,9 @@ import env_isolation  # noqa: E402
 APP_DIR = env_isolation.bootstrap(prefix="utiltools-e2e-")
 sys.path.insert(0, ROOT)
 from core.paths import APP_SETTINGS_PATH, WIDGET_CONFIG_PATH  # noqa: E402
+
+APP_EXE = os.environ.get("UTILTOOLS_E2E_EXE", "").strip()
+APP_PROCESS_NAME = os.path.basename(APP_EXE).lower() if APP_EXE else "python.exe"
 
 MAIN_TITLE = "Utility Toolkit"
 WIDGET_TITLE = "UtilTools_EdgeWidget"
@@ -95,7 +100,7 @@ def refresh_known(processes=None):
     while changed:
         changed = False
         for p in processes:
-            if p["ParentProcessId"] in known_pids and p["ProcessId"] not in known_pids and str(p["Name"]).lower() == "python.exe":
+            if p["ParentProcessId"] in known_pids and p["ProcessId"] not in known_pids and str(p["Name"]).lower() == APP_PROCESS_NAME:
                 known_pids.add(p["ProcessId"])
                 changed = True
     return processes
@@ -143,8 +148,11 @@ def launch(label):
     env["PYTHONIOENCODING"] = "utf-8"
     log_path = os.path.join(APP_DIR, f"{label}.log")
     log = open(log_path, "w", encoding="utf-8")
-    proc = subprocess.Popen([sys.executable, os.path.join(ROOT, "main.py"), "--mode=webview2"], cwd=ROOT, env=env,
-                            stdout=log, stderr=subprocess.STDOUT)
+    if APP_EXE:
+        cmd, cwd = [APP_EXE], os.path.dirname(APP_EXE)
+    else:
+        cmd, cwd = [sys.executable, os.path.join(ROOT, "main.py"), "--mode=webview2"], ROOT
+    proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=log, stderr=subprocess.STDOUT)
     procs.append(proc)
     logs.append(log_path)
     known_pids.add(proc.pid)
