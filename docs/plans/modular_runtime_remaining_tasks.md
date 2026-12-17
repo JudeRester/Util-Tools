@@ -43,6 +43,12 @@ Phase A~B(Task 1~12, v0.24.0)는 `develop` 에 병합됐다. 아래는 Eel 제�
 - 인스턴스 이름 분리는 세마포어와 "창 열기" 이벤트 둘 다에 적용했다.
 - 남은 것: 파일 대화상자 백엔드 확정과 localStorage 내보내기/복원(Task 17). 지금 webview2 모드의 파일 대화상자는 Tk 백엔드 그대로이고, Eel(Chrome 프로필)의 localStorage 는 webview2 프로필로 옮겨지지 않는다.
 
+## 붙여넣기 멈춤 대응 (Task 16 이후 실화면 검수)
+- 원인: Somansa Privacy-i(PIProtectorAPI64.dll)의 클립보드 후킹 + WebView2 159 의 스레드 풀 클립보드 읽기(`NonBlockingOsClipboardReads`) 교착. 자세한 내용은 `docs/CORE_AND_UTILITIES.md` 1-16.
+- 적용: `core/webview_flags.py` 로 이 기능을 끈다(두 모드). 안전망: 멈춤 감시(`core/hang_watchdog.py`), 고아 WebView2 정리(`core/webview_orphans.py`).
+- 보류(Option A): OCR 탭에서 `keydown` Ctrl+V 와 붙여넣기 버튼을 `e.preventDefault()` 로 막고 Python `PIL.ImageGrab.grabclipboard()` 로 읽는 우회. Chromium 이 스위치를 없애거나 `scripts/test_webview_paste_functional.py` 가 실패하면 적용한다.
+- IT/보안 담당에 Privacy-i 와 WebView2 의 교착을 알리고 업데이트 또는 `msedgewebview2.exe` 예외를 요청하는 것이 근본 해결이다.
+
 ## Task 16 메모 (사용자 지시 반영)
 - WebView2 프로필 폴더는 `DATA_DIR/webview_profile`(`core/paths.py`) 로 둔다. 기존 `BROWSER_PROFILE_DIR` 및 `.gitignore` 의 `/data/` 와 맞춘다.
 

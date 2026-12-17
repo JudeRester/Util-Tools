@@ -218,12 +218,15 @@ env_isolation.bootstrap()
 - **테스트**: `tests/test_app_mode.py`, `tests/test_window_manager.py`, `tests/test_single_instance_names.py`, `tests/test_run_once.py`, `scripts/test_app_webview2_functional.py`(실제 앱 E2E: 시작, 두 번째 실행, 메인 닫기/재생성, 재시작 중 창 중복 없음, 같은 포트와 localStorage 유지, 위젯 끄기와 앵커, 종료 후 WebView2 잔존 0).
 
 ### 1-16. 멈춤 진단과 WebView2 고아 프로세스 정리 (`core/hang_watchdog.py`, `core/webview_orphans.py`)
-- **배경**: webview2 모드 실화면 검수에서 OCR 화면 붙여넣기 중 앱이 멈췄다. 메인/위젯이 공유하는 UI 스레드가 멈췄고, 앱을 닫은 뒤에도 그 앱의 WebView2 브라우저 프로세스가 멈춘 채 클립보드를 연 상태로 남아 시스템 전체의 복사/붙여넣기가 막혔다. 근본 원인은 아직 확인 중이다.
+- **배경**: webview2 모드 실화면 검수에서 OCR 화면 붙여넣기 중 앱이 멈췄다. 메인/위젯이 공유하는 UI 스레드가 멈췄고, 앱을 닫은 뒤에도 그 앱의 WebView2 브라우저 프로세스가 멈춘 채 클립보드를 연 상태로 남아 시스템 전체의 복사/붙여넣기가 막혔다. 근본 원인과 해결은 아래 "붙여넣기 멈춤 원인" 항목에 있다.
 - **멈춤 감시(`HangWatchdog`, webview2 모드)**: 메인/위젯 창이 5초 넘게 응답 없음이면 모든 스레드의 Python 스택을 `data/logs/hang_ui_*.txt` 에 쓴다. Python 전체가 멈추면(GIL 을 놓지 않음) 감시 스레드가 하트비트로 미루던 `faulthandler.dump_traceback_later` 가 20초 뒤 GIL 없이 `data/logs/hang_stall_*.txt` 에 쓴다. 멈춤 한 번에 최대 3번만 쓴다.
 - **고아 정리 대상**: `msedgewebview2.exe` 중 명령줄 `--user-data-dir` 를 정규화한 경로가 `WEBVIEW_PROFILE_DIR` 또는 `WEBVIEW_PROFILE_DIR\EBWebView` 와 정확히 같은 것만(접두사 비교 아님). Edge 브라우저와 다른 앱의 WebView2 는 대상이 아니다.
 - **시작 시**: `single_instance.acquire()` 성공 뒤에만. 부모(호스트)가 살아 있지 않은 것만 프로세스 트리째 종료한다. 부모가 살아 있으면(재시작 중 종료되고 있는 이전 앱 등) 건드리지 않는다. webview2 모드는 창을 만들기 전에 동기로(새 WebView2 가 같은 프로필의 멈춘 브라우저에 붙지 않게), Eel 모드는 백그라운드로 실행한다.
 - **종료 시(폴백)**: 창을 모두 닫은 뒤, 이 프로세스가 띄운 WebView2 가 스스로 끝나기를 최대 3초 기다리고 남은 것만 종료한다. 정상 종료에서는 약 1.6초 안에 스스로 끝난다(측정). 세마포어를 놓기 전에 실행하므로 재시작으로 뜬 새 앱이 이전 브라우저 프로세스에 붙지 않는다.
 - **알게 된 것**: 정상 WebView2 는 호스트가 죽으면 1초 안에 스스로 끝난다. 남는 것은 브라우저 프로세스 자체가 멈춘 경우다.
+- **붙여넣기 멈춤 원인(확정)**: 멈춘 WebView2 브라우저 프로세스의 클립보드 스레드가 `PIProtectorAPI64.dll`(Somansa Privacy-i 6.0.31671, 개인정보 보호 에이전트가 주입) 안의 critical section 을 기다리고 있었고, 그 잠금은 Chromium 스레드 풀 작업자 스레드가 쥔 채(재진입 3회) 놓지 않았다. WebView2 159 는 클립보드 읽기를 스레드 풀에서 한다(Chromium issue 458194647, 기능 `NonBlockingOsClipboardReads`). 같은 PC 의 Chrome 158(Eel 모드)과 Edge 브라우저 159 에서는 문제가 없었다. Privacy-i 는 `python.exe` 에는 주입되지 않는다.
+- **해결(`core/webview_flags.py`)**: WebView2 를 만들기 전에 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` 에 `--disable-features=ElasticOverscroll,NonBlockingOsClipboardReads` 를 합친다(기존 값의 다른 인자와 기능은 보존, `--disable-features` 는 하나로 합침). webview2 모드는 `WindowManager.run()`, Eel 모드는 위젯용 `webview.start()` 앞에서 적용한다. 격리 재현에서 플래그가 없으면 첫 이미지 붙여넣기에 멈추고(2회), 있으면 이미지/텍스트 붙여넣기가 모두 처리됐다(2회, 각 3/3).
+- **회귀 확인**: `python scripts/test_webview_paste_functional.py`(실제 Ctrl+V: 이미지 → OCR, 텍스트 → 입력란). 실행하면 클립보드 내용이 바뀌므로 `unittest discover` 에는 넣지 않았다. Chromium 이 이 기능 스위치를 없애면 이 스크립트가 실패한다. 그때는 OCR 탭의 Ctrl+V/붙여넣기 버튼을 `keydown` 에서 막고 Python `PIL.ImageGrab.grabclipboard()` 로 읽는 우회(남은 작업 문서의 Option A)를 적용한다.
 - **테스트**: `tests/test_hang_watchdog.py`, `tests/test_webview_orphans.py`(실제 WebView2 를 일시 정지시켜 고아를 만들고, 다른 프로필의 살아 있는 앱은 건드리지 않는지 확인), `scripts/test_app_webview2_functional.py` 7단계.
 
 ---
