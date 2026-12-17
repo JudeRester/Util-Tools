@@ -1,8 +1,8 @@
 """
 Utility Toolkit - Application Entry Point (메인 진입점)
 
-  python main.py                  Eel 모드(기본): Chrome/Edge 앱 창 + pywebview 위젯
-  python main.py --mode=webview2  webview2 모드: pywebview(WebView2) 메인 창 + 위젯, core/http_server.py
+  python main.py                  webview2 모드(기본): pywebview(WebView2) 메인 창 + 위젯, core/http_server.py
+  python main.py --mode=eel       Eel 모드(Task 19 에서 제거 예정): Chrome/Edge 앱 창 + pywebview 위젯
 """
 import os
 import sys
@@ -164,6 +164,10 @@ def main():
     # 1. Eel 가용 포트 탐색 및 주입
     assigned_port = discover_available_port(8000, 50)
     start_options['port'] = assigned_port
+    from core import window_manager as _wm
+    browser_debug_port = _wm.test_debug_port(_wm.ENV_BROWSER_DEBUG_PORT)   # 테스트 모드에서만(회귀 매트릭스)
+    if browser_debug_port is not None:
+        start_options['cmdline_args'].append(f'--remote-debugging-port={browser_debug_port}')
     core.http_security.set_server_port(assigned_port)  # Host 헤더 포트 검사용
 
     edge_manager = EdgeWidgetManager()
@@ -212,6 +216,8 @@ def main():
     #    위젯도 WebView2 이므로 붙여넣기 멈춤 방지 플래그를 적용한다(core/webview_flags.py)
     from core import webview_flags
     webview_flags.apply()
+    from core import window_manager as _wm
+    _wm.configure_webview_debug_port(webview)   # 테스트 모드에서만(회귀 매트릭스)
     try:
         webview.start(debug=False)
     finally:

@@ -42,10 +42,12 @@ def clean():
 
 @unittest.skipUnless(find_browser(), "Chrome/Edge 가 설치되어 있지 않다")
 class TestEelModeExport(unittest.TestCase):
+    """Eel 모드 전용 동작이라 하니스 모드(UTILTOOLS_HARNESS_MODE)와 관계없이 Eel 서버로 띄운다."""
+
     @classmethod
     def setUpClass(cls):
         clean()
-        cls._harness = FrontendHarness()
+        cls._harness = FrontendHarness(bridge=False)
         cls.page = cls._harness.__enter__()
         cls.page.open()
 

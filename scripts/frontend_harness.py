@@ -146,12 +146,14 @@ def serve_bridge(port):
 
     sim = SimWindow()
     adapter.attach_window(sim, "main")
-    api = adapter.build_api()
+    from core.edge_widget import EdgeWidgetApi, EdgeWidgetManager
+    api = adapter.build_api(EdgeWidgetApi(EdgeWidgetManager()))   # 실제 앱(main.run_webview2)과 같은 합성
+    api_names = sorted(n for n in dir(api) if not n.startswith("_") and callable(getattr(api, n)))
 
     @app.route("/__sim/names")
     def names():
         bottle.response.content_type = "application/json"
-        return json.dumps(adapter.function_names())
+        return json.dumps(api_names)
 
     @app.route("/__sim/call", method="POST")
     def call():
@@ -332,10 +334,19 @@ class Page:
                 if ev.get("method") == "Network.requestWillBeSent"]
 
 
+HARNESS_MODE_ENV = "UTILTOOLS_HARNESS_MODE"   # eel(기본) | bridge: bridge 인자를 주지 않은 하니스의 서버 모드
+
+
+def harness_mode() -> str:
+    return "bridge" if os.environ.get(HARNESS_MODE_ENV, "eel").strip().lower() == "bridge" else "eel"
+
+
 class FrontendHarness:
-    def __init__(self, modules=None, app_settings=None, bridge=False):
+    def __init__(self, modules=None, app_settings=None, bridge=None):
         self.modules = modules or {}
         self.app_settings = app_settings or {}
+        if bridge is None:
+            bridge = os.environ.get(HARNESS_MODE_ENV, "eel").strip().lower() == "bridge"
         self.bridge = bridge
         self._server = None
         self._chrome = None

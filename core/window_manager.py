@@ -27,6 +27,23 @@ MAIN_SIZE = (960, 680)
 MAIN_MIN_SIZE = (720, 480)
 ENV_TEST_MODE = "UTILTOOLS_TEST_MODE"
 ENV_DEBUG_PORT = "UTILTOOLS_WEBVIEW_DEBUG_PORT"   # 테스트 전용: WebView2 원격 디버깅 포트(CDP)
+ENV_BROWSER_DEBUG_PORT = "UTILTOOLS_BROWSER_DEBUG_PORT"   # 테스트 전용: Eel 모드 Chrome 창의 원격 디버깅 포트
+
+
+def test_debug_port(env_name: str) -> Optional[int]:
+    """UTILTOOLS_TEST_MODE=1 일 때만 env_name 의 포트를 돌려준다. 운영에서는 항상 None."""
+    raw = os.environ.get(env_name, "").strip()
+    if not raw or os.environ.get(ENV_TEST_MODE) != "1":
+        return None
+    return int(raw)
+
+
+def configure_webview_debug_port(webview_module) -> Optional[int]:
+    port = test_debug_port(ENV_DEBUG_PORT)
+    settings = getattr(webview_module, "settings", None)
+    if port is not None and settings is not None:
+        settings["REMOTE_DEBUGGING_PORT"] = port
+    return port
 
 
 class WindowManagerError(RuntimeError):
@@ -173,14 +190,7 @@ class WindowManager:
 
     def configure_debug_port(self) -> Optional[int]:
         """테스트 모드에서만 WebView2 원격 디버깅 포트를 연다(UTILTOOLS_WEBVIEW_DEBUG_PORT). 운영에서는 항상 끈다."""
-        raw = os.environ.get(ENV_DEBUG_PORT, "").strip()
-        if not raw or os.environ.get(ENV_TEST_MODE) != "1":
-            return None
-        port = int(raw)
-        settings = getattr(self.webview, "settings", None)
-        if settings is not None:
-            settings["REMOTE_DEBUGGING_PORT"] = port
-        return port
+        return configure_webview_debug_port(self.webview)
 
     def run(self, storage_path: str, debug: bool = False) -> None:
         """메인 스레드에서 호출한다. 모든 창이 닫힐 때까지 막힌다."""
