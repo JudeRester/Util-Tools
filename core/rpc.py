@@ -20,6 +20,7 @@ core/rpc.py - 프론트엔드 통신 이음새(seam)
 from __future__ import annotations
 
 import logging
+import os
 import threading
 from typing import Any, Callable, Dict, List, Optional, Sequence, Union
 
@@ -51,6 +52,9 @@ class RpcAdapter:
     def http_route(self, path: str, methods: List[str], options: Dict[str, Any]) -> Callable[[Callable], Callable]:
         raise NotImplementedError
 
+    def http_plugin(self, plugin: Any) -> None:
+        """모든 HTTP 라우트에 적용되는 bottle 플러그인(api=2)을 설치한다. 지원하지 않는 어댑터는 무시해도 된다."""
+
     def start(self, page: str, **options: Any) -> None:
         raise NotImplementedError
 
@@ -62,18 +66,32 @@ _lock = threading.RLock()
 _adapter: Optional[RpcAdapter] = None
 _exposed: Dict[str, Dict[str, Any]] = {}
 _http_routes: List[Dict[str, Any]] = []
+_http_plugins: List[Any] = []
 
 
 # ---------------------------------------------------------------------------
 # 어댑터 관리
 # ---------------------------------------------------------------------------
+ADAPTER_ENV = "UTILTOOLS_RPC_ADAPTER"   # "eel"(기본) 또는 "webview2". 서비스를 임포트하기 전에 정해야 한다(--mode 가 설정한다)
+
+
+def _create_default_adapter() -> RpcAdapter:
+    mode = (os.environ.get(ADAPTER_ENV) or "eel").strip().lower()
+    if mode == "webview2":
+        from core.rpc_webview import WebviewAdapter  # 지연 임포트: eel/pywebview 는 필요할 때만
+        return WebviewAdapter()
+    if mode != "eel":
+        raise ValueError(f"{ADAPTER_ENV} 는 eel 또는 webview2 여야 한다: {mode!r}")
+    from core.rpc_eel import EelAdapter  # 지연 임포트: eel 없이도 이 모듈을 임포트할 수 있게 한다
+    return EelAdapter()
+
+
 def get_adapter() -> RpcAdapter:
-    """현재 어댑터를 반환한다. 아직 없으면 기본(Eel) 어댑터를 생성한다."""
+    """현재 어댑터를 돌려준다. 아직 없으면 환경 변수(UTILTOOLS_RPC_ADAPTER)에 따라 만든다(기본 Eel)."""
     global _adapter
     with _lock:
         if _adapter is None:
-            from core.rpc_eel import EelAdapter  # 지연 임포트: eel 패키지는 어댑터 안에서만 사용
-            _adapter = EelAdapter()
+            _adapter = _create_default_adapter()
         return _adapter
 
 
@@ -88,6 +106,8 @@ def set_adapter(adapter: RpcAdapter, replay: bool = True) -> None:
             adapter.expose(name, entry["func"])
         for route in _http_routes:
             adapter.http_route(route["path"], list(route["methods"]), dict(route["options"]))(route["func"])
+        for plugin in _http_plugins:
+            adapter.http_plugin(plugin)
 
 
 def adapter_name() -> str:
@@ -203,6 +223,30 @@ def http_routes() -> List[Dict[str, Any]]:
             {"path": r["path"], "methods": list(r["methods"]), "module": r["module"]}
             for r in _http_routes
         ]
+
+
+def http_plugin(plugin: Any) -> Any:
+    """모든 HTTP 라우트(정적 페이지 포함)에 적용할 bottle 플러그인(api=2)을 등록한다.
+
+    예: 페이지 응답에 세션 쿠키를 붙인다(core/http_security.py). 라우트와 같이 어댑터가 바뀌면 다시 설치된다.
+    """
+    with _lock:
+        if plugin not in _http_plugins:
+            _http_plugins.append(plugin)
+    get_adapter().http_plugin(plugin)
+    return plugin
+
+
+def http_registrations() -> Dict[str, List[Any]]:
+    """등록된 라우트 전체(핸들러 포함)와 플러그인. 자체 HTTP 서버(core/http_server.py)가 재생하는 데 쓴다."""
+    with _lock:
+        return {
+            "routes": [
+                {"path": r["path"], "methods": list(r["methods"]), "options": dict(r["options"]), "func": r["func"]}
+                for r in _http_routes
+            ],
+            "plugins": list(_http_plugins),
+        }
 
 
 def http_error(status: int = 500, body: Optional[str] = None, **options: Any) -> bottle.HTTPError:

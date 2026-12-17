@@ -54,6 +54,9 @@ PY_EXCLUDE_DIRS = {
 }
 PY_SUFFIXES = {".py", ".pyw"}
 
+# 웹 스캔 제외 파일: eel_bridge.js 는 webview2 모드의 eel 런타임 자체다(Eel 이 생성하는 /eel.js 와 같은 위치). 동적 eel[name] 을 쓴다.
+WEB_EXCLUDE_FILES = {"eel_bridge.js"}
+
 # RPC 모듈 별칭 (core.rpc 도입 이후에도 같은 수집기가 동작하도록 두 이름을 모두 인식)
 RPC_MODULE_NAMES = {"eel", "rpc"}
 
@@ -91,7 +94,7 @@ def _iter_web_files(root: Path) -> Iterable[Path]:
         return
     for dirpath, _dirnames, filenames in os.walk(web):
         for name in sorted(filenames):
-            if name.endswith(".min.js"):
+            if name.endswith(".min.js") or name in WEB_EXCLUDE_FILES:
                 continue
             if name.endswith((".js", ".html")):
                 yield Path(dirpath) / name

@@ -13,7 +13,7 @@ import urllib.request
 import json
 import ctypes
 from ctypes import wintypes
-from core import rpc
+from core import http_security, rpc
 from core.paths import APP_DIR, APP_VERSION
 import core.logger
 from core.single_instance import ENV_RESTARTING
@@ -397,3 +397,7 @@ def restart_app():
     return {"status": "success", "message": "백엔드 서버를 재시작하는 중입니다..."}
 
 
+@rpc.expose
+def get_session_token():
+    """로컬 HTTP 라우트(POST/DELETE)에 보내는 X-UtilTools-Token 값. 프로세스마다 새로 만들어진다 (core/http_security.py)."""
+    return http_security.SESSION_TOKEN

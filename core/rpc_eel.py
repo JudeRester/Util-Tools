@@ -53,6 +53,9 @@ class EelAdapter(RpcAdapter):
     def http_route(self, path: str, methods: List[str], options: Dict[str, Any]) -> Callable[[Callable], Callable]:
         return eel.btl.route(path, method=methods, **options)
 
+    def http_plugin(self, plugin: Any) -> None:
+        eel.btl.install(plugin)
+
     def start(self, page: str, **options: Any) -> None:
         try:
             eel.start(page, **options)

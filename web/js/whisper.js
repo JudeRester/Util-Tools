@@ -229,8 +229,10 @@ async function uploadAudioFiles(files) {
             formData.append('file', file, file.name);
         }
 
+        const token = await getHttpSessionToken();
         const resp = await fetch('/api/whisper/upload', {
             method: 'POST',
+            headers: token ? { 'X-UtilTools-Token': token } : {},
             body: formData
         });
 

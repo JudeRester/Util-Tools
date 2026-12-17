@@ -88,6 +88,18 @@ def http_status(url, method="GET", data=None, headers=None):
         return e.code
 
 
+def page_session_cookie(base):
+    """index.html 응답의 Set-Cookie 에서 세션 쿠키('이름=값')를 꺼낸다."""
+    try:
+        with urllib.request.urlopen(f"{base}/index.html", timeout=5) as resp:
+            for value in resp.headers.get_all("Set-Cookie") or []:
+                if value.startswith("ut_sid="):
+                    return value.split(";", 1)[0]
+    except Exception:
+        pass
+    return None
+
+
 def wait_until(predicate, timeout=5.0, interval=0.02):
     deadline = time.perf_counter() + timeout
     while time.perf_counter() < deadline:
@@ -103,8 +115,14 @@ def scenario(port):
     try:
         # 2. HTTP 라우트
         check("GET /eel.js 응답", http_status(f"{base}/eel.js") == 200)
-        check("GET /api/ocr/thumb/<없는 id> -> 404", http_status(f"{base}/api/ocr/thumb/999999") == 404)
-        check("GET /api/whisper/audio/<없는 id> -> 404", http_status(f"{base}/api/whisper/audio/999999") == 404)
+        # 미디어 GET 은 세션 쿠키(HttpOnly, 페이지 응답에서 발급)가 있어야 한다. 쿠키 없이는 403, 있으면 존재 여부에 따라 404.
+        check("GET /api/ocr/thumb/<id> 쿠키 없음 -> 403", http_status(f"{base}/api/ocr/thumb/999999") == 403)
+        check("GET /api/whisper/audio/<id> 쿠키 없음 -> 403", http_status(f"{base}/api/whisper/audio/999999") == 403)
+        cookie = page_session_cookie(base)
+        check("GET /index.html 이 세션 쿠키를 발급", bool(cookie), cookie or "")
+        with_cookie = {"Cookie": cookie} if cookie else {}
+        check("GET /api/ocr/thumb/<없는 id> 쿠키 있음 -> 404", http_status(f"{base}/api/ocr/thumb/999999", headers=with_cookie) == 404)
+        check("GET /api/whisper/audio/<없는 id> 쿠키 있음 -> 404", http_status(f"{base}/api/whisper/audio/999999", headers=with_cookie) == 404)
         ocr_post = http_status(f"{base}/api/ocr/source", method="POST", data=b"x")
         check("POST /api/ocr/source 토큰 없음 -> 거부(4xx)", 400 <= ocr_post < 500, f"status={ocr_post}")
 

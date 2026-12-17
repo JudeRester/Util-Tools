@@ -21,7 +21,7 @@ import hashlib
 from typing import List, Dict, Any, Optional
 
 import numpy as np
-from core import rpc
+from core import http_security, rpc
 from core.lazy import LazyImport
 from bottle import request, response
 
@@ -956,6 +956,9 @@ def stream_audio(audio_id: int):
     브라우저 네이티브 <audio> 태그 시크바 즉각 점프를 위한
     HTTP Range 206 Partial Content 스트리밍 핸들러
     """
+    if not http_security.is_safe_request(require_cookie=True):
+        return rpc.http_error(403, "Invalid session")
+
     conn = get_db_connection()
     try:
         row = conn.execute("SELECT file_path FROM audio_files WHERE id = ?", (audio_id,)).fetchone()
@@ -972,17 +975,8 @@ def stream_audio(audio_id: int):
 
 
 def _is_safe_whisper_request() -> bool:
-    """루프백 IP 및 로컬 호스트 검증 (Same-Origin / Loopback 방어)"""
-    client_ip = request.environ.get("REMOTE_ADDR", "")
-    if client_ip not in ("127.0.0.1", "::1", "localhost"):
-        return False
-    host = request.headers.get("Host", "")
-    if not (host.startswith("localhost") or host.startswith("127.0.0.1")):
-        return False
-    sec_fetch_site = request.headers.get("Sec-Fetch-Site", "")
-    if sec_fetch_site and sec_fetch_site not in ("same-origin", "none", "same-site"):
-        return False
-    return True
+    """업로드(POST) 검사: 루프백/Host/포트/Sec-Fetch-Site + X-UtilTools-Token (core/http_security.py)"""
+    return http_security.is_safe_request(require_token=True)
 
 
 @rpc.http_route("/api/whisper/upload", method=["POST", "OPTIONS"])

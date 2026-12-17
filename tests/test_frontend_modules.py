@@ -344,7 +344,10 @@ def _push(page, name, *args):
     """Python 이 JS 함수를 호출하는 것과 같은 경로(eel.js 의 websocket onmessage)로 호출을 주입한다."""
     import json as _json
     message = _json.dumps({"call": 424242.5, "name": name, "args": list(args)})
-    return page.evaluate(f"eel._websocket.onmessage({{data: {_json.dumps(message)}}}), true")
+    # webview2 모드(브리지)는 백엔드 evaluate_js 가 부르는 진입점 __ut_dispatch 를, Eel 모드는 websocket onmessage 를 쓴다.
+    return page.evaluate(
+        f"(window.eel && window.eel.__isBridge) ? window.__ut_dispatch([[{_json.dumps(name)}, {_json.dumps(list(args))}]]) "
+        f": eel._websocket.onmessage({{data: {_json.dumps(message)}}}), true")
 
 
 @unittest.skipUnless(find_browser(), "Chrome/Edge 가 없다")
@@ -437,7 +440,7 @@ class TestEveryModuleIsLazy(unittest.TestCase):
 """)
         self.assertEqual(result, [1, 2])
 
-    def test_pushes_arriving_through_the_websocket_path_before_modules_are_known(self):
+    def test_pushes_arriving_through_the_transport_before_modules_are_known(self):
         self.page.evaluate(TestEventBuffering.SETUP_JS.replace("AppModules._registerManagedEvents([mod]);", ""))
         _push(self.page, "on_fake_event", {"n": 1})
         _push(self.page, "on_fake_event", {"n": 2})

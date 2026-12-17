@@ -29,6 +29,7 @@ from typing import Optional
 
 ENV_APP_DIR = "UTILTOOLS_APP_DIR"
 ENV_TEST_MODE = "UTILTOOLS_TEST_MODE"
+ENV_INSTANCE_NAME = "UTILTOOLS_INSTANCE_NAME"   # 단일 인스턴스 세마포어/"창 열기" 이벤트 이름 접미사(core/single_instance.py)
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REAL_DATA_DIR = os.path.join(PROJECT_ROOT, "data")
@@ -104,6 +105,9 @@ def bootstrap(prefix: str = "utiltools-test-") -> str:
 
     os.environ[ENV_APP_DIR] = app_dir
     os.environ[ENV_TEST_MODE] = "1"
+    # 실행 중인 실제 앱과 단일 인스턴스 이름(세마포어, "창 열기" 이벤트)이 겹치지 않게 한다.
+    if not os.environ.get(ENV_INSTANCE_NAME, "").strip():
+        os.environ[ENV_INSTANCE_NAME] = "test-" + os.path.basename(app_dir).replace(prefix, "")[:40]
     _verify_core_paths(app_dir)
     _install_sqlite_tripwire()
     _state["dir"] = app_dir

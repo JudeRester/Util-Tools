@@ -517,7 +517,7 @@ def preview_mock_data(schema, count=10):
 
 @rpc.expose
 def save_mock_data_excel_dialog(schema, count=100, default_filename="mock_data.xlsx"):
-    """Tkinter 파일 저장 대화상자를 열어 지정된 경로에 .xlsx 엑셀 파일 생성 및 저장"""
+    """파일 저장 대화상자를 열어 지정된 경로에 .xlsx 엑셀 파일 생성 및 저장"""
     try:
         count = int(count)
 
@@ -551,7 +551,7 @@ def save_mock_data_excel_dialog(schema, count=100, default_filename="mock_data.x
 
 @rpc.expose
 def save_mock_data_csv_dialog(schema, count=100, default_filename="mock_data.csv"):
-    """Tkinter 파일 저장 대화상자를 열어 CSV (UTF-8 with BOM) 저장"""
+    """파일 저장 대화상자를 열어 CSV (UTF-8 with BOM) 저장"""
     try:
         import csv
         count = int(count)

@@ -189,6 +189,60 @@ env_isolation.bootstrap()
 - **테스트**: `tests/test_module_settings.py`(백엔드), `tests/test_frontend_module_manager.py`(헤드리스 Chrome).
 - **모달 Esc 닫기**: `web/js/app.js` 의 전역 `Escape` 리스너가 열려 있는 `.modal-overlay` 중 최상단 1개(z-index가 높은 순, 같으면 DOM 에서 나중 것)의 `.modal-close-btn` 을 클릭한다. `#app-dialog-modal` 이 열려 있거나(자체 핸들러가 Esc 를 처리) `#eml-progress-modal` 이 열려 있으면 아무것도 닫지 않는다. 닫기 버튼이 없는 모달은 건드리지 않는다. 테스트: `tests/test_frontend_modal_escape.py`.
 
+### 1-13. 로컬 HTTP 인증과 서버 (`core/http_security.py`, `core/http_server.py`)
+- **정책(`http_security.check_request`)**: 연결 상대가 루프백, `Host` 가 `127.0.0.1`/`localhost`/`[::1]` 중 하나(접두사 비교가 아니라 호스트명 전체 비교)이고 포트가 서버 포트와 같음, `Sec-Fetch-Site` 가 있으면 `same-origin`/`none` 만 허용. 변경 요청(OCR 업로드/삭제, Whisper 업로드)은 `X-UtilTools-Token` 헤더, 미디어 GET(OCR 썸네일/미리보기, Whisper 오디오)은 세션 쿠키 `ut_sid`(HttpOnly, SameSite=Strict)를 추가로 요구한다.
+- **세션 쿠키**: 페이지(`/`, `*.html`) 응답에만 `SessionCookiePlugin` 이 붙인다. `bottle.static_file` 이 반환하는 응답에서도 유지되도록 훅 대신 플러그인을 쓴다. 쿠키 값과 JS 가 읽는 토큰(`get_session_token()`)은 서로 다른 값이다.
+- **다른 사이트의 요청**: 단순 POST 는 서버까지 도달하므로 토큰이 필수이고, 쿠키는 다른 사이트 요청에 실리지 않는다(Task 13 PoC 7절).
+- **`core/http_server.py`(webview2 모드)**: `rpc` 에 등록된 라우트/플러그인을 재생하는 스레드 WSGI(Bottle) 서버. 모든 요청에 루프백/Host/포트 검사를 걸고, `.html/.js/.css/.json` 은 `Cache-Control: no-cache`(영속 프로필의 오래된 캐시 방지), `/eel.js` 는 `web/js/eel_bridge.js`(Task 15)로 서빙한다. HTTP/1.0 이라 연결당 스레드가 요청 후 끝난다. `SO_REUSEADDR` 를 꺼서 이미 쓰는 포트에 중복 바인딩되지 않는다.
+- **포트**: 마지막 포트(`app_settings.json` 의 `http_port`) → `18760` 대역 40개 → OS 지정. localStorage/IndexedDB 는 origin(포트 포함)별이라 같은 포트를 최대한 재사용한다. Eel 모드의 포트 선택은 그대로(`8000`~)다.
+- **테스트**: `tests/test_http_security.py`, `tests/test_http_server.py`(OCR/Whisper 라우트 정책 포함), `tests/test_frontend_http_auth.py`(Eel 서버 + 헤드리스 Chrome), `scripts/test_rpc_seam_functional.py`.
+
+### 1-14. webview2 RPC 어댑터와 Eel 호환 브리지 (`core/rpc_webview.py`, `web/js/eel_bridge.js`)
+- **어댑터 선택**: 환경 변수 `UTILTOOLS_RPC_ADAPTER`(`eel` 기본, `webview2`)로 정한다. 서비스를 임포트하기 전에 정해야 한다. 알 수 없는 값은 `ValueError`.
+- **JS → Python**: `WebviewAdapter.build_api(*extra)` 가 `@rpc.expose` 함수 전체와 위젯 API(`EdgeWidgetApi`) 같은 추가 객체의 공개 메서드를 한 객체(`UnifiedApi`)로 합친다. 이 객체를 모든 창의 `js_api` 로 쓴다. 이름이 겹치면 `ValueError`. JSON 으로 만들 수 없는 반환값(날짜, set, bytes)은 문자열/목록/`null` 로 바꾼다.
+- **`/eel.js` = `eel_bridge.js`**: `core/http_server.py` 가 노출된 RPC 이름 목록(`window.__UT_RPC_NAMES`)을 앞에 붙여 서빙한다. 브리지는 로드 시점에 `eel.<fn>` 스텁을 만들어 `typeof eel.x === 'function'` 검사가 Eel 과 같게 동작하고, `eel.<fn>(...)()` 를 `pywebview.api.<fn>(...)` 로 바꾼다(준비될 때까지 대기, 콜백 형태 지원). `eel.expose` 와 `eel._exposed_functions` 는 Eel 과 같은 의미다. `module_loader.js` 의 `installEarlyEventBuffer()` 가 `_exposed_functions` 를 Proxy 로 바꿔도 브리지는 푸시마다 테이블을 다시 읽고 `name in table` 로 확인한 뒤 호출하므로 버퍼링과 재생이 그대로 동작한다. 계약 스캐너(`scripts/rpc_contract.py`)는 이 파일을 제외한다(eel 런타임 자체).
+- **Python → JS(`rpc.emit`)**: `PushDispatcher` 가 이벤트를 큐에 넣고 약 16ms 동안 모아 `window.__ut_dispatch([[name, args], ...])` 한 번으로 보낸다(스크립트당 최대 256KB, 넘으면 나눈다). 창마다 전송 스레드(`WindowSink`)가 따로 있어 느리거나 막힌 창이 다른 창과 호출자를 막지 않는다. 큐 상한(전체 10000건, 창별 2000개)을 넘으면 오래된 것부터 버린다.
+- **창 닫힘**: `attach_window()` 로 붙인 창은 `events.closed` 에서 자동으로 빠진다. 파괴된 직후 `closed` 이벤트 전에 보낸 스크립트가 실패해도 그 배치만 버리고 예외를 밖으로 내지 않는다. 붙은 창이 없으면 `rpc.emit` 이 `False` 를 돌려준다(Eel 과 같다).
+- **창 생성/수명**: `start`/`show` 는 `NotImplementedError`. Task 16 의 `core/window_manager.py` 가 맡는다.
+- **테스트**: `tests/test_rpc_webview.py`(디스패처, 가짜 창), `tests/test_frontend_webview_bridge.py`(헤드리스 Chrome + 실제 HttpServer/브리지/어댑터, pywebview 만 가짜), `scripts/test_webview_adapter_functional.py`(실제 WebView2 창 2개: 메인과 위젯, 전송 중 메인 닫기).
+
+### 1-15. 실행 모드, 창 수명, 단일 인스턴스 (`core/app_mode.py`, `core/window_manager.py`, `core/single_instance.py`)
+- **실행 모드**: `python main.py`(webview2, 기본, Task 18 에서 전환) / `python main.py --mode=eel`(Task 19 에서 제거 예정). `main.py` 는 다른 core/services 보다 먼저 `app_mode.select_mode()` 로 `UTILTOOLS_RPC_ADAPTER` 를 정하고, 로거/`rpc.init()`/`load_modules()` 는 `bootstrap()` 에서 그 뒤에 실행한다. webview2 모드에서는 `eel` 과 `gevent` 가 임포트되지 않는다(`tests/test_app_mode.py` 가 별도 프로세스로 확인). 재시작은 같은 argv 로 새 프로세스를 띄우므로 모드가 유지된다.
+- **webview2 시작 순서**: 서비스 init → `core/http_server.py`(포트: 마지막 포트 → `18760` 대역) → 위젯(설정 `enabled` 일 때) → 앵커(위젯이 없을 때) → 메인 창 → "창 열기" 리스너 → `webview.start(private_mode=False, storage_path=DATA_DIR/webview_profile)`.
+- **창 수명(`WindowManager`)**: 메인 창은 닫으면 파괴하고 `show_main()`(트레이, 위젯의 `open_main_window`, 두 번째 실행)이 다시 만든다. 이미 있으면 복원해서 앞으로 가져온다. 메인 창은 최대 1개다. 위젯 창이 앱 수명을 유지하고, 위젯이 꺼져 있거나 예기치 않게 닫히면 숨김 앵커 창(`UtilTools_LifetimeAnchor`)을 둔다. `private_mode=True` 와 `storage_path` 를 함께 쓰는 조합은 예외로 막는다.
+- **종료/재시작 순서(webview2)**: 메인/앵커/위젯 창 닫기 → 트레이 아이콘 정지 → HTTP 서버 정지(포트 반환) → push 디스패처 정지 → 서비스 종료, WAL 체크포인트, 세마포어 해제. 재시작으로 뜬 새 프로세스는 세마포어를 얻은 뒤에 창을 만들므로 기존 창과 겹치지 않고 같은 포트를 다시 쓴다.
+- **`run_once`**: 종료 처리는 트레이 `on_exit` 와 `main()` 의 `finally` 양쪽에서 불린다. 두 번째 호출(다른 스레드)은 첫 실행이 끝날 때까지 최대 60초 기다린다. 이전에는 바로 돌아와 `webview.start()` 반환 직후 프로세스가 끝나면서 진행 중인 WAL 체크포인트/세마포어 해제가 잘릴 수 있었다(Eel 모드 포함).
+- **단일 인스턴스**: 세마포어 `Local\UtilTools_SingleInstance_Semaphore` 와 "창 열기" 자동 리셋 이벤트 `Local\UtilTools_OpenMainWindow_Event`. 두 번째 실행은 `AllowSetForegroundWindow` 후 이벤트에 신호를 보내고 끝난다. 이벤트가 없으면(이전 버전 앱, Eel 모드) 예전처럼 창 제목으로 찾는다. Eel 모드는 리스너를 시작하지 않으므로 동작이 바뀌지 않았다.
+- **인스턴스 이름 분리**: `UTILTOOLS_INSTANCE_NAME` 의 접미사를 세마포어와 이벤트 이름 둘 다에 붙인다. `scripts/env_isolation.bootstrap()` 이 테스트마다 `test-...` 이름을 정하고, `UTILTOOLS_TEST_MODE=1` 인데 이름이 없으면 예외를 던진다(실행 중인 실제 앱과 겹치지 않게).
+- **테스트 전용 원격 디버깅**: `UTILTOOLS_WEBVIEW_DEBUG_PORT` 는 `UTILTOOLS_TEST_MODE=1` 일 때만 WebView2 원격 디버깅(CDP)을 연다. 운영에서는 항상 꺼져 있다.
+- **테스트**: `tests/test_app_mode.py`, `tests/test_window_manager.py`, `tests/test_single_instance_names.py`, `tests/test_run_once.py`, `scripts/test_app_webview2_functional.py`(실제 앱 E2E: 시작, 두 번째 실행, 메인 닫기/재생성, 재시작 중 창 중복 없음, 같은 포트와 localStorage 유지, 위젯 끄기와 앵커, 종료 후 WebView2 잔존 0).
+
+### 1-16. 멈춤 진단과 WebView2 고아 프로세스 정리 (`core/hang_watchdog.py`, `core/webview_orphans.py`)
+- **배경**: webview2 모드 실화면 검수에서 OCR 화면 붙여넣기 중 앱이 멈췄다. 메인/위젯이 공유하는 UI 스레드가 멈췄고, 앱을 닫은 뒤에도 그 앱의 WebView2 브라우저 프로세스가 멈춘 채 클립보드를 연 상태로 남아 시스템 전체의 복사/붙여넣기가 막혔다. 근본 원인과 해결은 아래 "붙여넣기 멈춤 원인" 항목에 있다.
+- **멈춤 감시(`HangWatchdog`, webview2 모드)**: 메인/위젯 창이 5초 넘게 응답 없음이면 모든 스레드의 Python 스택을 `data/logs/hang_ui_*.txt` 에 쓴다. Python 전체가 멈추면(GIL 을 놓지 않음) 감시 스레드가 하트비트로 미루던 `faulthandler.dump_traceback_later` 가 20초 뒤 GIL 없이 `data/logs/hang_stall_*.txt` 에 쓴다. 멈춤 한 번에 최대 3번만 쓴다.
+- **고아 정리 대상**: `msedgewebview2.exe` 중 명령줄 `--user-data-dir` 를 정규화한 경로가 `WEBVIEW_PROFILE_DIR` 또는 `WEBVIEW_PROFILE_DIR\EBWebView` 와 정확히 같은 것만(접두사 비교 아님). Edge 브라우저와 다른 앱의 WebView2 는 대상이 아니다.
+- **시작 시**: `single_instance.acquire()` 성공 뒤에만. 부모(호스트)가 살아 있지 않은 것만 프로세스 트리째 종료한다. 부모가 살아 있으면(재시작 중 종료되고 있는 이전 앱 등) 건드리지 않는다. webview2 모드는 창을 만들기 전에 동기로(새 WebView2 가 같은 프로필의 멈춘 브라우저에 붙지 않게), Eel 모드는 백그라운드로 실행한다.
+- **종료 시(폴백)**: 창을 모두 닫은 뒤, 이 프로세스가 띄운 WebView2 가 스스로 끝나기를 최대 3초 기다리고 남은 것만 종료한다. 정상 종료에서는 약 1.6초 안에 스스로 끝난다(측정). 세마포어를 놓기 전에 실행하므로 재시작으로 뜬 새 앱이 이전 브라우저 프로세스에 붙지 않는다.
+- **알게 된 것**: 정상 WebView2 는 호스트가 죽으면 1초 안에 스스로 끝난다. 남는 것은 브라우저 프로세스 자체가 멈춘 경우다.
+- **붙여넣기 멈춤 원인(확정)**: 멈춘 WebView2 브라우저 프로세스의 클립보드 스레드가 `PIProtectorAPI64.dll`(Somansa Privacy-i 6.0.31671, 개인정보 보호 에이전트가 주입) 안의 critical section 을 기다리고 있었고, 그 잠금은 Chromium 스레드 풀 작업자 스레드가 쥔 채(재진입 3회) 놓지 않았다. WebView2 159 는 클립보드 읽기를 스레드 풀에서 한다(Chromium issue 458194647, 기능 `NonBlockingOsClipboardReads`). 같은 PC 의 Chrome 158(Eel 모드)과 Edge 브라우저 159 에서는 문제가 없었다. Privacy-i 는 `python.exe` 에는 주입되지 않는다.
+- **해결(`core/webview_flags.py`)**: WebView2 를 만들기 전에 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` 에 `--disable-features=ElasticOverscroll,NonBlockingOsClipboardReads` 를 합친다(기존 값의 다른 인자와 기능은 보존, `--disable-features` 는 하나로 합침). webview2 모드는 `WindowManager.run()`, Eel 모드는 위젯용 `webview.start()` 앞에서 적용한다. 격리 재현에서 플래그가 없으면 첫 이미지 붙여넣기에 멈추고(2회), 있으면 이미지/텍스트 붙여넣기가 모두 처리됐다(2회, 각 3/3).
+- **회귀 확인**: `python scripts/test_webview_paste_functional.py`(실제 Ctrl+V: 이미지 → OCR, 텍스트 → 입력란). 실행하면 클립보드 내용이 바뀌므로 `unittest discover` 에는 넣지 않았다. Chromium 이 이 기능 스위치를 없애면 이 스크립트가 실패한다. 그때는 OCR 탭의 Ctrl+V/붙여넣기 버튼을 `keydown` 에서 막고 Python `PIL.ImageGrab.grabclipboard()` 로 읽는 우회(남은 작업 문서의 Option A)를 적용한다.
+- **테스트**: `tests/test_hang_watchdog.py`, `tests/test_webview_orphans.py`(실제 WebView2 를 일시 정지시켜 고아를 만들고, 다른 프로필의 살아 있는 앱은 건드리지 않는지 확인), `scripts/test_app_webview2_functional.py` 7단계.
+
+### 1-17. 파일 대화상자 백엔드 (`core/dialogs.py`, Windows Forms)
+- **결정**: tkinter 를 빼고 pythonnet(pywebview 가 이미 번들) 의 Windows Forms 대화상자를 쓴다. 호출 23곳이 모두 넘기는 `title` 이 그대로 표시된다. `UtilTools.spec` 의 hidden import 에서 `tkinter` 를 빼고 `excludes` 에 `tkinter`, `_tkinter` 를 넣었다.
+- **대응**: `open_file`/`open_files` → `OpenFileDialog`(`Multiselect`), `save_file` → `SaveFileDialog`(`FileName`=initialfile, `DefaultExt`, `AddExtension`, `OverwritePrompt`), `pick_folder` → pywebview 의 `OpenFolderDialog`(Vista `IFileDialog` + `FOS_PICKFOLDERS`, 제목 지원). pywebview 가 불러오는 런타임은 .NET Framework 4.8 이고, 여기의 `FolderBrowserDialog` 는 예전 트리 대화상자라 제목을 바꿀 수 없어 쓰지 않는다. `filetypes` 의 패턴은 `;`/공백 구분을 모두 받아 WinForms `Filter` 로 바꾼다(`to_filter`). `RestoreDirectory=True` 로 프로세스 현재 디렉터리를 바꾸지 않는다.
+- **스레드/앞 표시**: 대화상자마다 새 STA 스레드에서 열고 호출 스레드는 닫힐 때까지 기다린다(한 번에 하나). 앞 창(보통 앱 창) 가운데에 불투명 1x1 px TopMost 소유자 창을 두고 그 소유로 연다. `Opacity` 를 1 미만으로 하면 layered 창이 되어 `WS_EX_TOPMOST` 가 남지 않았다(측정). 또 Windows 는 포그라운드가 아닌 프로세스의 창을 TopMost 로 올리지 않는다(`SetWindowPos` 는 성공을 돌려줘도 무시). 실제 앱에서는 사용자가 방금 앱 창을 눌렀으므로 해당하지 않는다.
+- **반환 경로**: Windows 형식(`C:\...`). 이전 tkinter 는 `C:/...` 였다. 서비스 코드에서 `/` 로 경로를 나누는 곳은 없다.
+- **테스트**: `tests/test_dialogs.py`(변환, 호출 23곳의 filetypes 변환, tkinter 미사용, 실제 대화상자 11개: 제목 표시, 경로 입력, 취소, 여러 파일, 기본 확장자, 초기 이름, 덮어쓰기 확인, 폴더, 작업자 스레드, 직렬화), `scripts/test_app_webview2_functional.py` 1b(실제 앱에서 RPC 로 연 대화상자, 열려 있는 동안 다른 RPC 응답).
+
+### 1-18. localStorage 이전 (Eel → webview2, `core/storage_migration.py`)
+- **이유**: localStorage 는 브라우저 프로필 안에 있어서(`data/browser_profile`, `data/webview_profile`) 모드를 바꾸면 보이지 않는다. 백엔드에 사본이 없는 값(JS 러너 코드, Markdown 내용, Mermaid 코드, 위젯 메모, 화면 배치, 캘린더 캐시 등, 약 40개 키)을 옮긴다. 키 목록을 고정하지 않고 origin 의 localStorage 전체를 옮긴다.
+- **내보내기(Eel 모드)**: `web/js/app.js` 가 시작 3초 뒤, 30초마다, 창이 가려지거나 닫힐 때 `export_local_storage(items, origin)` 을 부른다. 내용이 바뀌었을 때만 보낸다. `data/webview_migration/localstorage_export.json` 에 원자적으로 쓴다(값은 문자열만, 상한 50MB).
+- **가져오기(webview2 모드)**: 스냅샷이 있고 아직 가져오지 않았으면 `core/http_server.py` 가 `/eel.js` 앞에 `window.__UT_LS_IMPORT` 를 붙인다(`<` 는 `\u003c` 로 이스케이프). 브리지는 앱 스크립트보다 먼저 실행되어 **비어 있는 키만** 채우고(이미 있는 값은 덮어쓰지 않음) `mark_local_storage_imported(applied, skipped)` 로 `localstorage_imported.json` 을 남긴다. 이후에는 붙이지 않는다.
+- **한계(릴리스 노트에 적는다)**: 이 버전의 Eel 모드를 한 번도 실행하지 않고 webview2 로 바로 바꾸면 옮길 데이터가 없다. 한 번 가져온 뒤 Eel 모드에서 바꾼 값은 다시 옮기지 않는다. webview2 → Eel 방향은 옮기지 않는다.
+- **테스트**: `tests/test_storage_migration.py`, `tests/test_frontend_storage_migration.py`(Eel 서버 + 헤드리스 Chrome 에서 실제 내보내기, 브리지에서 빈 키만 채우기/한 번만 가져오기/Markdown 뷰어 표시), `scripts/test_app_webview2_functional.py` 5단계(실제 WebView2 앱).
+
 ---
 
 ## 2. ⚡ 메모리 최적화 및 유휴 자원 자동 회수 엔진

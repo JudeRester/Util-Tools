@@ -77,21 +77,34 @@ def shutdown_services(modules: Optional[Iterable[str]] = None) -> List[str]:
     return stopped
 
 
-def run_once(func: Callable[[], None]) -> Callable[[], None]:
-    """func 를 스레드 안전하게 최초 1회만 실행하는 함수를 돌려준다. 이후 호출은 즉시 반환한다.
+def run_once(func: Callable[[], None], wait_timeout: float = 60.0) -> Callable[[], None]:
+    """func 를 최초 1회만 실행하는 함수를 돌려준다(스레드 안전). func 가 예외를 던져도 다시 실행하지 않는다.
 
     종료 처리는 트레이 on_exit 와 main() 의 finally 양쪽에서 불린다. 재시작 중에는 세마포어가 먼저 풀려
     새 프로세스가 DB 를 열기 시작하므로, 두 번째 실행이 wal_checkpoint/임시 폴더 삭제를 되풀이하면 안 된다.
-    func 가 예외를 던져도 다시 실행하지 않는다.
+
+    다른 스레드의 두 번째 호출은 첫 실행이 끝날 때까지(최대 wait_timeout 초) 기다렸다가 돌아온다.
+    그래야 main() 이 webview.start() 반환 직후 프로세스를 끝내 버려 진행 중인 정리(WAL 체크포인트, 세마포어 해제)가
+    잘리지 않는다. 같은 스레드에서 다시 부르면(재진입) 기다리지 않고 바로 돌아온다.
     """
     lock = threading.Lock()
-    state = {"started": False}
+    done = threading.Event()
+    state = {"started": False, "owner": None}
 
     def wrapper() -> None:
         with lock:
-            if state["started"]:
-                return
-            state["started"] = True
-        func()
+            first = not state["started"]
+            if first:
+                state["started"] = True
+                state["owner"] = threading.get_ident()
+            owner = state["owner"]
+        if not first:
+            if owner != threading.get_ident():
+                done.wait(wait_timeout)
+            return
+        try:
+            func()
+        finally:
+            done.set()
 
     return wrapper

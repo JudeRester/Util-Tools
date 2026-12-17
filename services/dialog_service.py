@@ -1,5 +1,5 @@
 """
-Tkinter 기반 파일/폴더 선택 대화상자(Dialog) 서비스 모듈
+Windows 기반 파일/폴더 선택 대화상자(Dialog) 서비스 모듈
 """
 import os
 from core import rpc
@@ -8,7 +8,7 @@ from core import dialogs
 
 @rpc.expose
 def select_folder_dialog():
-    """폴더 선택 대화상자 열기 (tkinter)"""
+    """폴더 선택 대화상자 열기 (core/dialogs.py)"""
     try:
         
         folder_selected = dialogs.pick_folder(title="숏컷으로 등록할 폴더 선택")
@@ -23,7 +23,7 @@ def select_folder_dialog():
 
 @rpc.expose
 def select_file_dialog():
-    """실행할 파일 선택 대화상자 열기 (tkinter)"""
+    """실행할 파일 선택 대화상자 열기 (core/dialogs.py)"""
     try:
         
         file_selected = dialogs.open_file(
@@ -44,7 +44,7 @@ def select_file_dialog():
 
 @rpc.expose
 def select_audio_files_dialog():
-    """전사할 오디오 파일(복수 선택 지원) 대화상자 열기 (tkinter)"""
+    """전사할 오디오 파일(복수 선택 지원) 대화상자 열기 (core/dialogs.py)"""
     try:
         
         files_selected = dialogs.open_files(

@@ -68,7 +68,7 @@ def get_bundle_dir() -> str:
 
 
 # 1. 애플리케이션 메타데이터
-APP_VERSION = "0.24.0"
+APP_VERSION = "0.25.0"
 
 # 2. 루트 경로 상수
 APP_DIR = get_app_dir()
@@ -93,6 +93,7 @@ WIDGET_CONFIG_PATH = os.path.join(DATA_DIR, "widget_config.json")
 STOCK_CONFIG_PATH = os.path.join(DATA_DIR, "stock_config.json")
 STOCK_MASTER_PATH = os.path.join(DATA_DIR, "stock_master.json")
 BROWSER_PROFILE_DIR = os.path.join(DATA_DIR, "browser_profile")
+WEBVIEW_PROFILE_DIR = os.path.join(DATA_DIR, "webview_profile")   # webview2 모드의 WebView2 사용자 데이터(localStorage, 쿠키, 캐시)
 WHISPER_MODELS_DIR = os.path.join(DATA_DIR, "models", "whisper")
 DIARIZATION_MODELS_DIR = os.path.join(DATA_DIR, "models", "diarization")
 AUDIO_DIR = os.path.join(DATA_DIR, "audio")
