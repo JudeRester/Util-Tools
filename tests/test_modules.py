@@ -500,7 +500,8 @@ exposed = rpc.exposed_functions()
         info = self._run({}, "print(json.dumps({'loaded': len(registry.loaded_services), 'failed': registry.failed, 'disabled': registry.disabled}))")
         self.assertEqual(info["loaded"], 24)
         self.assertEqual(info["failed"], {})
-        self.assertEqual(info["disabled"], {})
+        # 옵트인 모듈(telegram)만 기본값으로 꺼져 있다
+        self.assertEqual(sorted(info["disabled"]), ["telegram"])
 
     def test_disabling_whisper_and_ocr_skips_their_services_and_packages(self):
         info = self._run({"whisper": False, "ocr": False}, """
@@ -524,7 +525,7 @@ print(json.dumps({
 
     def test_disabling_emails_cascades_to_ai_search_and_keeps_the_rest(self):
         info = self._run({"emails": False}, "print(json.dumps({'disabled': sorted(registry.disabled), 'loaded': registry.loaded_services}))")
-        self.assertEqual(info["disabled"], ["ai_search", "emails"])
+        self.assertEqual(info["disabled"], ["ai_search", "emails", "telegram"])
         self.assertNotIn("services.email_service", info["loaded"])
         self.assertNotIn("services.ai_search_service", info["loaded"])
         self.assertIn("services.notes_service", info["loaded"])

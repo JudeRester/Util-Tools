@@ -159,7 +159,7 @@ def settings_file():
         info = self._run("r = system.get_modules(); print(json.dumps({'status': r['status'], 'pending': r['pending_restart'], 'count': len(r['data'])}))")
         self.assertEqual(info["status"], "success")
         self.assertFalse(info["pending"]["required"])
-        self.assertEqual(info["count"], 22)
+        self.assertEqual(info["count"], 23)
 
     def test_save_writes_overrides_merges_with_other_settings_and_marks_restart_required(self):
         info = self._run("""

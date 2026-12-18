@@ -59,7 +59,7 @@ class TestBridgeInChrome(unittest.TestCase):
 
     def test_app_boots_through_the_bridge_without_errors(self):
         self.assertGreater(self.page.evaluate("document.querySelectorAll('#tab-btn-wrapper .tab-btn').length"), 3)
-        self.assertEqual(self.page.evaluate("AppModules.modules().length"), 22)
+        self.assertEqual(self.page.evaluate("AppModules.modules().length"), 23)
         self.assertEqual(self.page.console_errors(since_mark=True), [])
 
     def test_module_loader_proxy_is_installed_over_the_bridge_table(self):
@@ -93,7 +93,7 @@ class TestBridgeInChrome(unittest.TestCase):
     def test_rpc_result_shapes_survive_the_bridge(self):
         res = self.page.evaluate("eel.get_modules()()")
         self.assertEqual(res["status"], "success")
-        self.assertEqual(len(res["data"]), 22)
+        self.assertEqual(len(res["data"]), 23)
         self.assertIn("pending_restart", res)
 
     def test_get_modules_through_the_bridge_matches_the_nav(self):

@@ -118,9 +118,9 @@ class TestPlan(TempProject):
 class TestRepositoryProfiles(unittest.TestCase):
     def test_full_includes_every_module_and_all_services_of_the_old_spec(self):
         result = bp.plan(_ROOT, "full")
-        self.assertEqual(len(result["included"]), 22)
+        self.assertEqual(len(result["included"]), 23)
         self.assertEqual(result["problems"], [])
-        self.assertEqual(len(result["services"]), 24)
+        self.assertEqual(len(result["services"]), 25)
 
     def test_lite_drops_heavy_modules_and_has_no_conflicts(self):
         result = bp.plan(_ROOT, "lite")
@@ -144,7 +144,11 @@ class TestRepositoryProfiles(unittest.TestCase):
         specs, invalid = modules_mod.discover(tmp)
         self.assertEqual(invalid, {})
         resolution = modules_mod.resolve(specs, {})
-        self.assertEqual(sorted(resolution.enabled), sorted(result["included"]))
+        # 옵트인 모듈(default_enabled=false, 예: telegram)은 번들에 들어가도 기본으로는 꺼져 있다
+        expected = [m for m in result["included"] if specs[m].default_enabled]
+        self.assertEqual(sorted(resolution.enabled), sorted(expected))
+        self.assertIn("telegram", result["included"])
+        self.assertNotIn("telegram", resolution.enabled)
 
 
 class TestImportHasNoSideEffects(unittest.TestCase):
@@ -170,7 +174,7 @@ class TestImportHasNoSideEffects(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if not k.startswith("UTILTOOLS_")}
         proc = subprocess.run([_sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", env=env, cwd=_ROOT)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("ok 19", proc.stdout)
+        self.assertIn("ok 20", proc.stdout)
 
 
 class TestSpecWiring(unittest.TestCase):
