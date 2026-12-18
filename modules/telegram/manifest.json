@@ -24,7 +24,9 @@
     "events": [
       "on_telegram_message",
       "on_telegram_dialog_update",
-      "on_telegram_ws_state"
+      "on_telegram_ws_state",
+      "on_telegram_media_progress",
+      "on_telegram_media_done"
     ],
     "nav": {
       "title": "텔레그램",

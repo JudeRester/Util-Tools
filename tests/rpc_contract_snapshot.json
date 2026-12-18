@@ -29,6 +29,12 @@
       "on_telegram_dialog_update": [
         "web/js/telegram.js"
       ],
+      "on_telegram_media_done": [
+        "web/js/telegram.js"
+      ],
+      "on_telegram_media_progress": [
+        "web/js/telegram.js"
+      ],
       "on_telegram_message": [
         "web/js/telegram.js"
       ],
@@ -970,6 +976,15 @@
         "services/telegram_service.py"
       ],
       "telegram_logout": [
+        "services/telegram_service.py"
+      ],
+      "telegram_media_download": [
+        "services/telegram_service.py"
+      ],
+      "telegram_media_preview": [
+        "services/telegram_service.py"
+      ],
+      "telegram_reveal_file": [
         "services/telegram_service.py"
       ],
       "telegram_save_config": [

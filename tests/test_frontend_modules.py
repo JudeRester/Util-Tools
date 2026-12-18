@@ -383,9 +383,79 @@ class TestTelegramModule(unittest.TestCase):
     def test_push_handlers_are_registered(self):
         self.page.evaluate("switchTab('telegram')")
         self.page.wait_for(f"{ACTIVE_PANE} === 'tab-telegram'", timeout=30)
-        for name in ("on_telegram_message", "on_telegram_dialog_update", "on_telegram_ws_state"):
+        for name in ("on_telegram_message", "on_telegram_dialog_update", "on_telegram_ws_state",
+                     "on_telegram_media_progress", "on_telegram_media_done"):
             self.assertEqual(
                 self.page.evaluate(f"typeof (window.eel._exposed_functions['{name}'])"), "function", name)
+
+    def test_media_messages_render_cards_with_limits(self):
+        self.page.evaluate("switchTab('telegram')")
+        self.page.wait_for(f"{ACTIVE_PANE} === 'tab-telegram'", timeout=30)
+        self.page.wait_for("typeof tgOpenDialog === 'function'", timeout=10)
+        self.page.evaluate("tgOpenDialog('55'); true")
+        self.page.settle(0.8)
+        self.page.mark()
+        push = ("m => eel._exposed_functions['on_telegram_message']"
+                "({chat_id: '55', unread: 0, message: m})")
+        self.page.evaluate(f"""(() => {{ const p = {push};
+            p({{id: 1, text: '[사진] 풍경', date: 1734400000, out: false,
+                media: {{type: 'photo', downloadable: true, file_name: null, mime: 'image/jpeg', size: 2048, caption: '풍경'}}}});
+            p({{id: 2, text: '[문서]', date: 1734400001, out: false,
+                media: {{type: 'document', downloadable: true, file_name: '<b>보고서</b>.pdf', mime: 'application/pdf', size: 120345, caption: null}}}});
+            p({{id: 3, text: '[문서]', date: 1734400002, out: false,
+                media: {{type: 'document', downloadable: true, file_name: 'big.iso', mime: null, size: 60 * 1024 * 1024, caption: null}}}});
+            p({{id: 4, text: '[위치]', date: 1734400003, out: false,
+                media: {{type: 'location', downloadable: false, file_name: null, mime: null, size: null, caption: null}}}});
+            return true; }})()""")
+        card = "document.querySelector('#tg-messages .tg-media[data-msg=\"{}\"]')"
+        self.assertTrue(self.page.evaluate("!!" + card.format(1) + "?.querySelector('.tg-media-preview-btn')"))
+        self.assertTrue(self.page.evaluate("!!" + card.format(1) + "?.querySelector('.tg-media-save-btn')"))
+        self.assertIn("풍경", self.page.evaluate(card.format(1) + ".closest('.tg-msg').textContent"))
+        self.assertNotIn("[사진]", self.page.evaluate(card.format(1) + ".closest('.tg-msg').textContent"))
+        # 파일 이름은 텍스트로만(HTML 로 해석하지 않음), 문서에는 미리보기 버튼이 없다
+        self.assertEqual(self.page.evaluate(card.format(2) + ".querySelector('.tg-media-name').textContent"), "<b>보고서</b>.pdf")
+        self.assertFalse(self.page.evaluate("!!" + card.format(2) + ".querySelector('b')"))
+        self.assertFalse(self.page.evaluate("!!" + card.format(2) + ".querySelector('.tg-media-preview-btn')"))
+        # 한도(기본 50 MB) 초과: 버튼 없이 안내만
+        self.assertFalse(self.page.evaluate("!!" + card.format(3) + ".querySelector('button')"))
+        self.assertIn("50 MB", self.page.evaluate(card.format(3) + ".querySelector('.tg-media-note').textContent"))
+        # 받을 수 없는 미디어(위치): 버튼 없음
+        self.assertFalse(self.page.evaluate("!!" + card.format(4) + ".querySelector('button')"))
+        self.assertEqual(self.page.console_errors(since_mark=True), [])
+
+    def test_preview_and_save_flows(self):
+        self.page.evaluate("switchTab('telegram')")
+        self.page.wait_for(f"{ACTIVE_PANE} === 'tab-telegram'", timeout=30)
+        self.page.wait_for("typeof tgOpenDialog === 'function'", timeout=10)
+        self.page.evaluate("tgOpenDialog('66'); true")
+        self.page.settle(0.8)
+        self.page.mark()
+        # RPC 대역: 미리보기는 1x1 PNG, 저장은 시작 응답 후 완료 이벤트
+        self.page.evaluate("""(() => {
+            window.__tgOrig = {p: eel.telegram_media_preview, d: eel.telegram_media_download};
+            const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+            eel.telegram_media_preview = () => () => Promise.resolve({ok: true, data_url: png, mime: 'image/png', size: 68});
+            eel.telegram_media_download = () => () => Promise.resolve({ok: true, status: 'started', download_id: 'dlX', path: 'C:\\\\t\\\\a.jpg'});
+            eel._exposed_functions['on_telegram_message']({chat_id: '66', unread: 0, message:
+                {id: 9, text: '[사진]', date: 1734400000, out: false,
+                 media: {type: 'photo', downloadable: true, file_name: null, mime: 'image/jpeg', size: 68, caption: null}}});
+            return true; })()""")
+        card = "document.querySelector('#tg-messages .tg-media[data-msg=\"9\"]')"
+        try:
+            self.page.evaluate(card + ".querySelector('.tg-media-preview-btn').click(); true")
+            self.page.wait_for("!!" + card + ".querySelector('.tg-media-preview img')", timeout=10)
+            self.assertFalse(self.page.evaluate("!!" + card + ".querySelector('.tg-media-preview-btn')"))
+
+            self.page.evaluate(card + ".querySelector('.tg-media-save-btn').click(); true")
+            self.page.wait_for(card + ".querySelector('.tg-media-status').textContent.includes('받는 중')", timeout=10)
+            self.page.evaluate("eel._exposed_functions['on_telegram_media_progress']({download_id: 'dlX', received: 34, total: 68}); true")
+            self.assertIn("50%", self.page.evaluate(card + ".querySelector('.tg-media-status').textContent"))
+            self.page.evaluate("eel._exposed_functions['on_telegram_media_done']({download_id: 'dlX', ok: true, path: 'C:\\\\t\\\\a.jpg', size: 68}); true")
+            self.page.wait_for("!!" + card + ".querySelector('.tg-media-reveal-btn')", timeout=10)
+            self.assertIn("저장했습니다", self.page.evaluate(card + ".querySelector('.tg-media-status').textContent"))
+            self.assertEqual(self.page.console_errors(since_mark=True), [])
+        finally:
+            self.page.evaluate("eel.telegram_media_preview = __tgOrig.p; eel.telegram_media_download = __tgOrig.d; true")
 
 
 class TestEveryModuleIsLazy(unittest.TestCase):

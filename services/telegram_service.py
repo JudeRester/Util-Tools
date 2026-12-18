@@ -10,9 +10,16 @@ PC 는 텔레그램 서버에 직접 연결하지 않고, 오직 http://127.0.0.
 - 노출 대상은 릴레이가 1:1 봇 대화로 제한한다. 클라이언트는 받은 그대로 전달한다.
 - 실시간 수신은 WebSocket 푸시를 우선 쓰고, 끊기면 프론트가 활성 탭에서 15초 폴링으로 대체한다.
   WebSocket 으로 들어온 프레임은 rpc.emit 으로 프론트에 전달한다.
+- (contract v1.1) 미디어는 누를 때만 GET /api/media 로 받는다.
+  사진 미리보기는 이미지 형식만 data URL 로 돌려주고, 저장은 저장 대화상자로 고른 경로에 백그라운드로 스트리밍한다
+  (진행/완료는 rpc.emit). 받은 파일은 실행하지 않으며, 이 세션에서 저장한 파일만 탐색기에서 위치를 열 수 있다.
 """
+import base64
+import itertools
 import json
 import os
+import re
+import subprocess
 import threading
 import time
 import urllib.error
@@ -36,6 +43,14 @@ _DEFAULT_WS_URL = "ws://127.0.0.1:3421/ws"
 EVENT_MESSAGE = "on_telegram_message"
 EVENT_DIALOG_UPDATE = "on_telegram_dialog_update"
 EVENT_WS_STATE = "on_telegram_ws_state"
+EVENT_MEDIA_PROGRESS = "on_telegram_media_progress"
+EVENT_MEDIA_DONE = "on_telegram_media_done"
+
+# 미디어
+MEDIA_READ_TIMEOUT = 60                 # 청크 사이 최대 대기(초). 계약 v1.1
+PREVIEW_MAX_BYTES = 10 * 1024 * 1024    # 미리보기(data URL)로 넘길 최대 크기
+PREVIEW_MIME = {"image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp"}
+_CHUNK = 64 * 1024
 
 
 # ---------------------------------------------------------------------------
@@ -246,6 +261,187 @@ def telegram_send(chat_id, text):
 
 
 # ---------------------------------------------------------------------------
+# 미디어 (contract v1.1)
+# ---------------------------------------------------------------------------
+_WIN_RESERVED = {"CON", "PRN", "AUX", "NUL"} | {f"COM{i}" for i in range(1, 10)} | {f"LPT{i}" for i in range(1, 10)}
+_BAD_NAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f]')
+_download_ids = itertools.count(1)
+_saved_paths = set()          # 이 세션에서 저장을 마친 파일(탐색기 열기 허용 목록)
+_saved_lock = threading.Lock()
+_dl_stop = threading.Event()
+
+
+def safe_filename(name, fallback="telegram_file"):
+    """Windows 에 저장할 수 있는 파일 이름으로 정리한다(서버가 보낸 이름도 믿지 않는다)."""
+    name = os.path.basename(str(name or "").replace("\\", "/"))
+    name = _BAD_NAME_CHARS.sub("_", name).strip().rstrip(". ")
+    if not name:
+        name = fallback
+    stem, ext = os.path.splitext(name)
+    if stem.upper() in _WIN_RESERVED:
+        name = f"_{stem}{ext}"
+    if len(name) > 180:
+        stem, ext = os.path.splitext(name)
+        name = stem[: 180 - len(ext)] + ext
+    return name
+
+
+def _open_media(chat_id, msg_id):
+    """GET /api/media 응답을 연다. (응답 객체, None) 또는 (None, 에러 dict). 호출자가 응답을 닫는다."""
+    conf = load_telegram_config()
+    base = _normalize_url(conf.get("relay_url"), _DEFAULT_HTTP_URL)
+    token = str(conf.get("token") or "").strip()
+    qs = urllib.parse.urlencode({"chat": str(chat_id or "").strip(), "msg": str(msg_id or "").strip()})
+    headers = {"Accept": "*/*"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(f"{base}/api/media?{qs}", headers=headers, method="GET")
+    try:
+        return urllib.request.urlopen(req, timeout=MEDIA_READ_TIMEOUT), None
+    except urllib.error.HTTPError as exc:
+        return None, _parse_error(exc)
+    except urllib.error.URLError as exc:
+        return None, {"error": "connect_failed",
+                      "message": f"릴레이에 연결하지 못했습니다. 터널과 릴레이 상태를 확인해 주세요. ({exc.reason})"}
+    except Exception as exc:  # noqa: BLE001
+        return None, {"error": "internal", "message": str(exc)}
+
+
+def _content_length(resp):
+    try:
+        value = resp.headers.get("Content-Length")
+        return int(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+@rpc.expose
+def telegram_media_preview(chat_id, msg_id):
+    """사진 미리보기: 이미지 형식만 data URL 로 돌려준다."""
+    resp, err = _open_media(chat_id, msg_id)
+    if err:
+        return _fail(err)
+    try:
+        mime = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if mime not in PREVIEW_MIME:
+            return {"ok": False, "error": "not_previewable", "message": "미리보기를 지원하지 않는 형식입니다. 저장해서 확인해 주세요."}
+        expected = _content_length(resp)
+        if expected is not None and expected > PREVIEW_MAX_BYTES:
+            return {"ok": False, "error": "preview_too_large", "message": "미리보기로 열기에는 큰 파일입니다. 저장해서 확인해 주세요."}
+        data = resp.read(PREVIEW_MAX_BYTES + 1)
+        if len(data) > PREVIEW_MAX_BYTES:
+            return {"ok": False, "error": "preview_too_large", "message": "미리보기로 열기에는 큰 파일입니다. 저장해서 확인해 주세요."}
+        if expected is not None and len(data) != expected:
+            return {"ok": False, "error": "incomplete", "message": "전송이 중간에 끊겼습니다. 다시 시도해 주세요."}
+        return {"ok": True, "mime": mime, "size": len(data),
+                "data_url": f"data:{mime};base64," + base64.b64encode(data).decode("ascii")}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": "incomplete", "message": f"미리보기를 받지 못했습니다: {exc}"}
+    finally:
+        resp.close()
+
+
+def _emit(name, payload):
+    try:
+        rpc.emit(name, payload)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _remove_quietly(path):
+    try:
+        if os.path.exists(path):
+            os.remove(path)
+    except OSError:
+        pass
+
+
+def _download_worker(download_id, chat_id, msg_id, target):
+    part = target + ".part"
+    done = {"download_id": download_id, "chat_id": str(chat_id), "msg_id": str(msg_id)}
+    resp, err = _open_media(chat_id, msg_id)
+    if err:
+        payload = dict(done)
+        payload.update(_fail(err))
+        _emit(EVENT_MEDIA_DONE, payload)
+        return
+    try:
+        total = _content_length(resp)
+        received = 0
+        last_emit = 0.0
+        with open(part, "wb") as f:
+            while True:
+                if _dl_stop.is_set():
+                    raise RuntimeError("앱 종료로 다운로드를 중단했습니다.")
+                chunk = resp.read(_CHUNK)
+                if not chunk:
+                    break
+                f.write(chunk)
+                received += len(chunk)
+                now = time.monotonic()
+                if now - last_emit >= 0.25:
+                    last_emit = now
+                    _emit(EVENT_MEDIA_PROGRESS, {"download_id": download_id, "received": received, "total": total})
+        if total is not None and received != total:
+            raise RuntimeError("전송이 중간에 끊겼습니다. 다시 시도해 주세요.")
+        os.replace(part, target)
+        with _saved_lock:
+            _saved_paths.add(os.path.normcase(os.path.abspath(target)))
+        _emit(EVENT_MEDIA_PROGRESS, {"download_id": download_id, "received": received, "total": total})
+        _emit(EVENT_MEDIA_DONE, dict(done, ok=True, path=target, size=received))
+        logger.log_event("info", "Telegram", f"미디어 저장 완료: {os.path.basename(target)} ({received} bytes)")
+    except Exception as exc:  # noqa: BLE001
+        _remove_quietly(part)
+        message = str(exc)
+        if not isinstance(exc, RuntimeError):
+            message = f"파일을 받지 못했습니다: {exc}"
+        _emit(EVENT_MEDIA_DONE, dict(done, ok=False, error="download_failed", message=message))
+    finally:
+        resp.close()
+
+
+@rpc.expose
+def telegram_media_download(chat_id, msg_id, suggested_name=""):
+    """저장 대화상자로 경로를 고른 뒤 백그라운드로 받는다. 진행/완료는 이벤트로 알린다."""
+    from core import dialogs
+    fallback = f"telegram_{str(chat_id).strip()}_{str(msg_id).strip()}"
+    name = safe_filename(suggested_name, fallback)
+    ext = os.path.splitext(name)[1]
+    try:
+        path = dialogs.save_file(
+            title="텔레그램 파일 저장",
+            initialfile=name,
+            defaultextension=ext,
+            filetypes=[("기본 확장자", f"*{ext}"), ("모든 파일", "*.*")] if ext else [("모든 파일", "*.*")],
+        )
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": "dialog_failed", "message": f"저장 대화상자를 열지 못했습니다: {exc}"}
+    if not path:
+        return {"ok": True, "status": "cancelled"}
+    path = os.path.normpath(path)
+    download_id = f"dl{next(_download_ids)}"
+    _dl_stop.clear()
+    threading.Thread(target=_download_worker, args=(download_id, chat_id, msg_id, path),
+                     name=f"TelegramMedia-{download_id}", daemon=True).start()
+    return {"ok": True, "status": "started", "download_id": download_id, "path": path}
+
+
+@rpc.expose
+def telegram_reveal_file(path):
+    """이 세션에서 저장한 파일의 위치를 탐색기에서 연다(파일을 실행하지 않는다)."""
+    target = os.path.abspath(str(path or ""))
+    with _saved_lock:
+        allowed = os.path.normcase(target) in _saved_paths
+    if not allowed or not os.path.isfile(target):
+        return {"ok": False, "error": "not_allowed", "message": "이 세션에서 저장한 파일만 열 수 있습니다."}
+    try:
+        subprocess.Popen(["explorer", "/select,", target])
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": "internal", "message": str(exc)}
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
 # WebSocket 푸시 수신
 # ---------------------------------------------------------------------------
 _ws_app = None
@@ -369,5 +565,6 @@ def init():
 
 
 def shutdown():
-    """서비스 수명 주기 훅: WebSocket 수신 루프 종료 신호 (블로킹하지 않음)."""
+    """서비스 수명 주기 훅: WebSocket 수신 루프와 진행 중인 다운로드에 종료 신호 (블로킹하지 않음)."""
+    _dl_stop.set()
     _stop_ws()

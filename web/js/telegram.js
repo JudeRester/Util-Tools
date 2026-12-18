@@ -12,6 +12,7 @@
     'use strict';
 
     const POLL_MS = 15000;
+    const DEFAULT_MAX_MEDIA = 50 * 1024 * 1024;   // v1 서버(max_media_bytes 없음)일 때 가정값
     const LOGIN = { PHONE: 'phone', CODE: 'code', PASSWORD: 'password' };
 
     const state = {
@@ -24,6 +25,9 @@
         currentChatId: null,
         oldestId: null,
         pollTimer: null,
+        maxMedia: DEFAULT_MAX_MEDIA,
+        downloads: {},          // download_id -> { chat, msg }
+        saved: {},              // "chat:msg" -> 저장 경로 (다시 그려도 "폴더 열기" 유지)
     };
 
     // ---- 유틸 --------------------------------------------------------------
@@ -106,6 +110,7 @@
             return;
         }
         const who = res.me && (res.me.username ? '@' + res.me.username : res.me.first_name) || '';
+        if (Number.isInteger(res.max_media_bytes) && res.max_media_bytes > 0) state.maxMedia = res.max_media_bytes;
         setStatus(res.connected ? 'on' : 'warn', '로그인됨' + (who ? ' · ' + who : ''));
         if (!$('tg-view-chat').classList.contains('active')) showView('chat');
         await loadDialogs();
@@ -312,22 +317,175 @@
         renderMessages(msgs, prepend);
     }
 
-    function msgHtml(m) {
+    // ---- 미디어 (contract v1.1) ----------------------------------------------
+    const MEDIA_META = {
+        photo: ['🖼️', '사진'], video: ['🎬', '동영상'], sticker: ['🏷️', '스티커'], voice: ['🎙️', '음성'],
+        audio: ['🎵', '오디오'], document: ['📄', '문서'], location: ['📍', '위치'], contact: ['👤', '연락처'],
+        other: ['📎', '미디어'],
+    };
+
+    function fmtSize(bytes) {
+        if (!Number.isFinite(bytes) || bytes < 0) return '';
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+        return `${(bytes / 1048576).toFixed(1)} MB`;
+    }
+
+    function mediaKey(chat, msg) { return `${chat}:${msg}`; }
+
+    function mediaCardHtml(chatId, m) {
+        const media = m.media;
+        const [icon, label] = MEDIA_META[media.type] || MEDIA_META.other;
+        const name = media.file_name || label;
+        const meta = [label !== name ? label : '', fmtSize(media.size)].filter(Boolean).join(' · ');
+        const over = Number.isFinite(media.size) && media.size > state.maxMedia;
+        let actions = '';
+        if (media.downloadable && over) {
+            actions = `<span class="tg-media-note">크기 한도(${Math.round(state.maxMedia / 1048576)} MB)를 넘어 받을 수 없습니다.</span>`;
+        } else if (media.downloadable) {
+            const saved = state.saved[mediaKey(chatId, m.id)];
+            const btns = [];
+            if (media.type === 'photo') btns.push('<button type="button" class="tg-media-preview-btn" onclick="tgMediaPreview(this)">미리보기</button>');
+            btns.push('<button type="button" class="tg-media-save-btn" onclick="tgMediaSave(this)">저장</button>');
+            if (saved) btns.push('<button type="button" class="tg-media-reveal-btn" onclick="tgMediaReveal(this)">폴더 열기</button>');
+            actions = `<div class="tg-media-actions">${btns.join('')}</div>`;
+        }
+        return `<div class="tg-media" data-chat="${esc(chatId)}" data-msg="${esc(m.id)}" data-type="${esc(media.type)}"` +
+            ` data-name="${esc(media.file_name || '')}" data-mime="${esc(media.mime || '')}">` +
+            `<div class="tg-media-head"><span class="tg-media-icon">${icon}</span>` +
+            `<div class="tg-media-info"><span class="tg-media-name" title="${esc(name)}">${esc(name)}</span>` +
+            (meta ? `<span class="tg-media-meta">${esc(meta)}</span>` : '') + `</div></div>` +
+            actions + `<div class="tg-media-status"></div><div class="tg-media-preview"></div></div>`;
+    }
+
+    function cardOf(el) { return el && el.closest ? el.closest('.tg-media') : null; }
+
+    function findCard(chat, msg) {
+        return document.querySelector(`#tg-messages .tg-media[data-chat="${CSS.escape(String(chat))}"][data-msg="${CSS.escape(String(msg))}"]`);
+    }
+
+    function setCardStatus(card, text, isErr) {
+        const st = card && card.querySelector('.tg-media-status');
+        if (!st) return;
+        st.textContent = text || '';
+        st.classList.toggle('err', !!isErr);
+    }
+
+    function suggestedName(card) {
+        if (card.dataset.name) return card.dataset.name;
+        const ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/gif': '.gif', 'image/webp': '.webp',
+            'video/mp4': '.mp4', 'audio/ogg': '.ogg', 'audio/mpeg': '.mp3', 'application/pdf': '.pdf' }[card.dataset.mime] || '.bin';
+        return `${card.dataset.type || 'media'}_${card.dataset.chat}_${card.dataset.msg}${ext}`;
+    }
+
+    window.tgMediaPreview = async function (btn) {
+        const card = cardOf(btn);
+        if (!card) return;
+        btn.disabled = true;
+        setCardStatus(card, '불러오는 중…');
+        try {
+            const res = await rpc('telegram_media_preview', card.dataset.chat, card.dataset.msg);
+            if (res && res.ok && res.data_url) {
+                const box = card.querySelector('.tg-media-preview');
+                const img = document.createElement('img');
+                img.alt = card.dataset.name || '사진';
+                img.src = res.data_url;
+                img.addEventListener('click', () => img.classList.toggle('expanded'));
+                box.replaceChildren(img);
+                setCardStatus(card, '');
+                btn.remove();
+                const msgs = $('tg-messages');
+                if (msgs && msgs.lastElementChild && msgs.lastElementChild.contains(card)) msgs.scrollTop = msgs.scrollHeight;
+            } else {
+                setCardStatus(card, errText(res), true);
+                btn.disabled = false;
+            }
+        } catch (e) {
+            setCardStatus(card, e.message || String(e), true);
+            btn.disabled = false;
+        }
+    };
+
+    window.tgMediaSave = async function (btn) {
+        const card = cardOf(btn);
+        if (!card) return;
+        btn.disabled = true;
+        try {
+            const res = await rpc('telegram_media_download', card.dataset.chat, card.dataset.msg, suggestedName(card));
+            if (res && res.ok && res.status === 'started') {
+                state.downloads[res.download_id] = { chat: card.dataset.chat, msg: card.dataset.msg };
+                setCardStatus(card, '받는 중…');
+                return;   // 완료 이벤트에서 버튼을 되살린다
+            }
+            if (!(res && res.ok && res.status === 'cancelled')) setCardStatus(card, errText(res), true);
+        } catch (e) {
+            setCardStatus(card, e.message || String(e), true);
+        }
+        btn.disabled = false;
+    };
+
+    window.tgMediaReveal = async function (btn) {
+        const card = cardOf(btn);
+        if (!card) return;
+        const path = state.saved[mediaKey(card.dataset.chat, card.dataset.msg)];
+        if (!path) return;
+        try {
+            const res = await rpc('telegram_reveal_file', path);
+            if (!(res && res.ok)) setCardStatus(card, errText(res), true);
+        } catch (e) {
+            setCardStatus(card, e.message || String(e), true);
+        }
+    };
+
+    function onMediaProgress(data) {
+        const dl = data && state.downloads[data.download_id];
+        if (!dl) return;
+        const card = findCard(dl.chat, dl.msg);
+        if (!card) return;
+        const pct = data.total ? ` ${Math.floor((data.received / data.total) * 100)}%` : '';
+        setCardStatus(card, `받는 중…${pct} (${fmtSize(data.received)}${data.total ? ' / ' + fmtSize(data.total) : ''})`);
+    }
+
+    function onMediaDone(data) {
+        const dl = data && state.downloads[data.download_id];
+        if (!dl) return;
+        delete state.downloads[data.download_id];
+        const card = findCard(dl.chat, dl.msg);
+        if (data.ok) state.saved[mediaKey(dl.chat, dl.msg)] = data.path;
+        if (!card) return;
+        const save = card.querySelector('.tg-media-save-btn');
+        if (save) save.disabled = false;
+        if (data.ok) {
+            setCardStatus(card, `저장했습니다: ${data.path}`);
+            const actions = card.querySelector('.tg-media-actions');
+            if (actions && !actions.querySelector('.tg-media-reveal-btn')) {
+                actions.insertAdjacentHTML('beforeend', '<button type="button" class="tg-media-reveal-btn" onclick="tgMediaReveal(this)">폴더 열기</button>');
+            }
+        } else {
+            setCardStatus(card, errText(data), true);
+        }
+    }
+
+    function msgHtml(m, chatId) {
         const cls = m.out ? 'out' : 'in';
+        const chat = chatId != null ? chatId : state.currentChatId;
         let buttons = '';
         if (Array.isArray(m.buttons) && m.buttons.length) {
             buttons = '<div class="tg-msg-buttons">' + m.buttons.flat().map(
                 b => `<span class="tg-msg-btn">${esc(b.text || '')}</span>`
             ).join('') + '</div>';
         }
-        return `<div class="tg-msg ${cls}" data-id="${esc(m.id)}">${esc(m.text || '')}${buttons}` +
+        // 미디어가 있으면 플레이스홀더 텍스트 대신 카드 + 캡션을 그린다
+        const hasMedia = m.media && typeof m.media === 'object';
+        const body = hasMedia ? mediaCardHtml(chat, m) + esc(m.media.caption || '') : esc(m.text || '');
+        return `<div class="tg-msg ${cls}" data-id="${esc(m.id)}">${body}${buttons}` +
             `<span class="tg-msg-time">${fmtTime(m.date)}</span></div>`;
     }
 
     function renderMessages(msgs, prepend) {
         const box = $('tg-messages');
         if (!box) return;
-        const html = msgs.map(msgHtml).join('');
+        const html = msgs.map(m => msgHtml(m)).join('');
         if (prepend) {
             const prevH = box.scrollHeight;
             box.insertAdjacentHTML('afterbegin', html);
@@ -464,5 +622,7 @@
         window.eel.expose(onMessage, 'on_telegram_message');
         window.eel.expose(onDialogUpdate, 'on_telegram_dialog_update');
         window.eel.expose(onWsState, 'on_telegram_ws_state');
+        window.eel.expose(onMediaProgress, 'on_telegram_media_progress');
+        window.eel.expose(onMediaDone, 'on_telegram_media_done');
     }
 })();
