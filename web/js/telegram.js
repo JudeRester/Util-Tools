@@ -497,10 +497,20 @@
 
     window.tgLoadMoreTopics = function () { loadTopics(true); };
 
+    // 제목을 비우면 첫 메시지의 첫 줄 앞부분으로 정한다(서버의 제목 없는 토픽 생성이 실패하는 문제를 피하고, 목록에서 알아보기 쉽게)
+    const AUTO_TITLE_MAX = 40;
+    function autoTopicTitle(text) {
+        const line = String(text || '').split(/\r?\n/).map(s => s.trim()).find(Boolean) || '';
+        const chars = Array.from(line.replace(/\s+/g, ' '));
+        if (!chars.length) return '새 스레드';
+        return chars.length > AUTO_TITLE_MAX ? chars.slice(0, AUTO_TITLE_MAX).join('') + '…' : chars.join('');
+    }
+
     // 새 토픽 만들기 + 첫 메시지. 성공하면 그 토픽을 연다. 반환: 입력을 비워도 되면 true
     async function createTopic(text, title) {
         const chat = state.currentChatId;
-        const res = await rpc('telegram_create_topic', chat, text, title || '');
+        const finalTitle = String(title || '').trim() || autoTopicTitle(text);
+        const res = await rpc('telegram_create_topic', chat, text, finalTitle);
         if (chat !== state.currentChatId) return !!(res && res.ok);
         if (res && res.topic) upsertTopic(res.topic);
         if (res && res.ok && res.topic) {

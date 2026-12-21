@@ -508,10 +508,14 @@ class TestTelegramModule(unittest.TestCase):
             wait("document.querySelectorAll('#tg-messages .tg-topic').length === 2")
             self.assertEqual(ev(TOPIC_ORDER), [120, 1])
 
-            # 5) 목록에서 보낸 메시지는 새 스레드가 되고, 그 스레드를 연다
-            ev("document.getElementById('tg-compose-input').value = '새 스레드 첫 글'; tgSendAction(); true")
+            # 5) 목록에서 보낸 메시지는 새 스레드가 되고, 그 스레드를 연다. 제목은 첫 메시지 앞부분으로 채운다
+            ev("document.getElementById('tg-compose-input').value = '새 스레드 첫 글\\n둘째 줄'; tgSendAction(); true")
             wait("__calls.some(c => c[0] === 'history' && c[2] === 140)")
-            self.assertIn(["create", "77", "새 스레드 첫 글", ""], ev("__calls"))
+            self.assertIn(["create", "77", "새 스레드 첫 글\n둘째 줄", "새 스레드 첫 글"], ev("__calls"))
+            long_text = "가" * 50
+            ev(f"tgBackToTopics(); document.getElementById('tg-compose-input').value = '{long_text}'; tgSendAction(); true")
+            wait("__calls.some(c => c[0] === 'history' && c[2] === 141)")
+            self.assertIn(["create", "77", long_text, "가" * 40 + "…"], ev("__calls"))
 
             # 6) 새 스레드 모달: 제목과 첫 메시지
             ev("tgOpenTopicModal(); document.getElementById('tg-topic-title').value = '모달 제목'; "
