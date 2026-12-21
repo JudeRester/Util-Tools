@@ -384,7 +384,7 @@ class TestTelegramModule(unittest.TestCase):
         self.page.evaluate("switchTab('telegram')")
         self.page.wait_for(f"{ACTIVE_PANE} === 'tab-telegram'", timeout=30)
         for name in ("on_telegram_message", "on_telegram_dialog_update", "on_telegram_ws_state",
-                     "on_telegram_media_progress", "on_telegram_media_done"):
+                     "on_telegram_media_progress", "on_telegram_media_done", "on_telegram_topic_update"):
             self.assertEqual(
                 self.page.evaluate(f"typeof (window.eel._exposed_functions['{name}'])"), "function", name)
 
@@ -456,6 +456,121 @@ class TestTelegramModule(unittest.TestCase):
             self.assertEqual(self.page.console_errors(since_mark=True), [])
         finally:
             self.page.evaluate("eel.telegram_media_preview = __tgOrig.p; eel.telegram_media_download = __tgOrig.d; true")
+
+    def test_threaded_bot_topics_flow(self):
+        self.page.evaluate("switchTab('telegram')")
+        self.page.wait_for(f"{ACTIVE_PANE} === 'tab-telegram'", timeout=30)
+        self.page.wait_for("typeof tgOpenTopic === 'function'", timeout=10)
+        self.page.mark()
+        self.page.evaluate(THREAD_STUBS)
+        ev = self.page.evaluate
+        wait = self.page.wait_for
+        try:
+            ev("tgRefreshDialogs(); true")
+            wait("!!document.querySelector('#tg-dialogs .tg-dialog[data-chat=\"77\"] .tg-thread-tag')")
+
+            # 1) 스레드 봇을 열면 토픽 목록: 고정 먼저, 토픽별 안 읽은 수, 새 스레드 버튼, 입력은 "새 스레드로 보냄"
+            ev("tgOpenDialog('77'); true")
+            wait("document.querySelectorAll('#tg-messages .tg-topic').length === 3")
+            self.assertEqual(ev(TOPIC_ORDER), [120, 130, 1])
+            self.assertEqual(ev("document.querySelector('.tg-topic[data-topic=\"120\"] .tg-badge').textContent"), "2")
+            self.assertTrue(ev("!!document.querySelector('#tg-conv-head .tg-topic-new')"))
+            self.assertFalse(ev("document.getElementById('tg-compose-input').disabled"))
+            self.assertIn("새 스레드", ev("document.getElementById('tg-compose-input').placeholder"))
+
+            # 2) 열리지 않은 토픽에 온 푸시: 그 토픽 안 읽은 수만 오르고 순서가 바뀐다
+            ev(PUSH % ("77", 130, 1, 601, "닫힌 쪽 새 소식", 1734400600, "false", 130))
+            wait("document.querySelector('.tg-topic[data-topic=\"130\"] .tg-badge')?.textContent === '1'")
+            self.assertEqual(ev(TOPIC_ORDER), [120, 130, 1])
+
+            # 3) 토픽 열기: 그 토픽 history, 보내기는 topic_id 로, 같은 토픽 푸시는 바로 붙는다
+            ev("tgOpenTopic(120); true")
+            wait("!!Array.from(document.querySelectorAll('#tg-messages .tg-msg')).find(m => m.textContent.includes('토픽 120 메시지'))")
+            self.assertIn(["history", "77", 120], ev("__calls"))
+            self.assertTrue(ev("!!document.querySelector('#tg-conv-head .tg-topic-back')"))
+            ev("document.getElementById('tg-compose-input').value = '토픽에 답장'; tgSendAction(); true")
+            wait("__calls.some(c => c[0] === 'send')")
+            self.assertIn(["send", "77", "토픽에 답장", 120], ev("__calls"))
+            wait("Array.from(document.querySelectorAll('#tg-messages .tg-msg.out')).some(m => m.textContent.includes('토픽에 답장'))")
+            before = ev("document.querySelectorAll('#tg-messages .tg-msg').length")
+            ev(PUSH % ("77", 120, 0, 602, "바로 붙는 푸시", 1734400700, "false", 120))
+            wait(f"document.querySelectorAll('#tg-messages .tg-msg').length === {before + 1}")
+
+            # 4) 닫힌 토픽은 입력을 막고, topic_update 로 다시 열리면 풀린다. 열린 토픽이 삭제되면 목록으로
+            ev("tgOpenTopic(130); true")
+            wait("document.getElementById('tg-compose-input').disabled === true")
+            self.assertIn("닫힌", ev("document.getElementById('tg-compose-input').placeholder"))
+            ev("eel._exposed_functions['on_telegram_topic_update']({chat_id: '77', deleted: false, "
+               "topic: {topic_id: 130, title: '닫힌 작업', general: false, closed: false, pinned: false, unread: 0, "
+               "icon_emoji: '📝', icon_color: 0, last_message: null}}); true")
+            wait("document.getElementById('tg-compose-input').disabled === false")
+            ev("eel._exposed_functions['on_telegram_topic_update']({chat_id: '77', deleted: true, topic: {topic_id: 130}}); true")
+            wait("document.querySelectorAll('#tg-messages .tg-topic').length === 2")
+            self.assertEqual(ev(TOPIC_ORDER), [120, 1])
+
+            # 5) 목록에서 보낸 메시지는 새 스레드가 되고, 그 스레드를 연다
+            ev("document.getElementById('tg-compose-input').value = '새 스레드 첫 글'; tgSendAction(); true")
+            wait("__calls.some(c => c[0] === 'history' && c[2] === 140)")
+            self.assertIn(["create", "77", "새 스레드 첫 글", ""], ev("__calls"))
+
+            # 6) 새 스레드 모달: 제목과 첫 메시지
+            ev("tgOpenTopicModal(); document.getElementById('tg-topic-title').value = '모달 제목'; "
+               "document.getElementById('tg-topic-text').value = '모달 첫 글'; tgCreateTopicConfirm(); true")
+            wait("__calls.some(c => c[0] === 'create' && c[3] === '모달 제목')")
+            wait("!document.getElementById('tg-topic-modal').classList.contains('show')")
+
+            # 7) 사용자 생성을 막은 봇: 새 스레드 버튼 없음, 목록에서는 입력 불가, General 에서는 그 토픽으로 보낸다
+            ev("tgOpenDialog('78'); true")
+            wait("document.querySelectorAll('#tg-messages .tg-topic').length === 1")
+            self.assertFalse(ev("!!document.querySelector('#tg-conv-head .tg-topic-new')"))
+            self.assertTrue(ev("document.getElementById('tg-compose-input').disabled"))
+            ev("tgOpenTopic(1); true")
+            wait("document.getElementById('tg-compose-input').disabled === false")
+            ev("document.getElementById('tg-compose-input').value = '일반 글'; tgSendAction(); true")
+            wait("__calls.some(c => c[0] === 'send' && c[1] === '78')")
+            self.assertIn(["send", "78", "일반 글", 1], ev("__calls"))
+            self.assertEqual(self.page.console_errors(since_mark=True), [])
+        finally:
+            ev("Object.keys(__tgOrig2).forEach(n => { eel[n] = __tgOrig2[n]; }); true")
+
+
+# 스레드 흐름 테스트용 RPC 대역(contract v1.2 응답 형태)
+THREAD_STUBS = r"""(() => {
+    window.__tgOrig2 = {};
+    ['telegram_dialogs', 'telegram_topics', 'telegram_history', 'telegram_send', 'telegram_create_topic']
+        .forEach(n => { __tgOrig2[n] = eel[n]; });
+    window.__calls = [];
+    const topic = (id, title, extra) => Object.assign({topic_id: id, title, general: false, closed: false, pinned: false,
+        unread: 0, icon_emoji: null, icon_color: 0, last_message: null}, extra || {});
+    const lm = (id, text, date, tid) => ({id, text, date, out: false, topic_id: tid});
+    const dialogs = [
+        {chat_id: '77', title: 'Thread Bot', username: 'tbot', unread: 3, last_message: null, threaded: true, can_create_topics: true},
+        {chat_id: '78', title: 'Locked Bot', username: 'lbot', unread: 0, last_message: null, threaded: true, can_create_topics: false},
+    ];
+    const topics = {
+        '77': [topic(120, '번역', {pinned: true, unread: 2, icon_color: 7322096, last_message: lm(461, '최근', 1734400300, 120)}),
+               topic(130, '닫힌 작업', {closed: true, icon_emoji: '📝', last_message: lm(300, 'old', 1734300000, 130)}),
+               topic(1, 'General', {general: true})],
+        '78': [topic(1, 'General', {general: true})],
+    };
+    let nextId = 140;
+    eel.telegram_dialogs = () => () => Promise.resolve({ok: true, dialogs: JSON.parse(JSON.stringify(dialogs))});
+    eel.telegram_topics = (chat) => () => { __calls.push(['topics', chat]);
+        return Promise.resolve({ok: true, chat_id: chat, topics: JSON.parse(JSON.stringify(topics[chat])), next_offset: null}); };
+    eel.telegram_history = (chat, limit, before, tid) => () => { __calls.push(['history', chat, tid]);
+        return Promise.resolve({ok: true, chat_id: chat, topic_id: tid,
+            messages: [{id: 461, text: '토픽 ' + tid + ' 메시지', date: 1734400300, out: false, topic_id: tid}]}); };
+    eel.telegram_send = (chat, text, tid) => () => { __calls.push(['send', chat, text, tid]);
+        return Promise.resolve({ok: true, message: {id: 500 + __calls.length, text, date: 1734400400, out: true, topic_id: tid}}); };
+    eel.telegram_create_topic = (chat, text, title) => () => { __calls.push(['create', chat, text, title]);
+        const t = topic(nextId++, title || '새 스레드');
+        topics[chat].unshift(t);
+        return Promise.resolve({ok: true, topic: t, message: {id: 700, text, date: 1734400500, out: true, topic_id: t.topic_id}}); };
+    return true;
+})()"""
+TOPIC_ORDER = "Array.from(document.querySelectorAll('#tg-messages .tg-topic')).map(e => Number(e.dataset.topic))"
+PUSH = ("eel._exposed_functions['on_telegram_message']({chat_id: '%s', unread: 5, topic_id: %d, topic_unread: %d, "
+        "message: {id: %d, text: '%s', date: %d, out: %s, topic_id: %d}}); true")
 
 
 class TestEveryModuleIsLazy(unittest.TestCase):

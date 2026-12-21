@@ -23,6 +23,9 @@
         phone: '',
         dialogs: [],
         currentChatId: null,
+        currentTopicId: null,   // v1.2: 스레드 대화에서 열린 토픽. null 이면 토픽 목록 화면
+        topics: [],             // v1.2: 현재 대화의 토픽 목록
+        topicsNext: null,       // v1.2: /api/topics 다음 페이지 offset
         oldestId: null,
         pollTimer: null,
         maxMedia: DEFAULT_MAX_MEDIA,
@@ -236,6 +239,8 @@
             if (res && res.ok) {
                 window.tgCloseLogoutModal();
                 state.currentChatId = null;
+                state.currentTopicId = null;
+                state.topics = [];
                 refreshStatus();
             } else {
                 setInline($('tg-logout-msg'), errText(res), 'err');
@@ -271,9 +276,10 @@
             const title = esc(d.title || d.username || d.chat_id);
             const preview = d.last_message ? esc(d.last_message.text || '') : '';
             const badge = d.unread > 0 ? `<span class="tg-badge">${d.unread > 99 ? '99+' : d.unread}</span>` : '';
+            const thread = d.threaded ? '<span class="tg-thread-tag" title="스레드 모드">🧵</span>' : '';
             const active = d.chat_id === state.currentChatId ? ' active' : '';
             return `<div class="tg-dialog${active}" data-chat="${esc(d.chat_id)}" onclick="tgOpenDialog('${esc(d.chat_id)}')">
-                <div class="tg-dialog-top"><span class="tg-dialog-title">${title}</span>${badge}</div>
+                <div class="tg-dialog-top"><span class="tg-dialog-title">${title}</span>${thread}${badge}</div>
                 <div class="tg-dialog-preview">${preview}</div>
             </div>`;
         }).join('');
@@ -290,32 +296,257 @@
     }
 
     // ---- 메시지 ------------------------------------------------------------
+    const COMPOSE_HINT = '메시지 입력 (Enter 전송, Shift+Enter 줄바꿈)';
+    const CREATE_HINT = '입력하면 새 스레드로 보냅니다 (Enter 전송)';
+
+    function currentDialog() { return state.dialogs.find(d => d.chat_id === state.currentChatId) || null; }
+    function isThreaded(d) { return !!(d && d.threaded); }
+    function currentTopic() {
+        return state.currentTopicId == null ? null : (state.topics.find(t => t.topic_id === state.currentTopicId) || null);
+    }
+    function topicTitle(t) { return (t && t.title) || (t && t.general ? 'General' : '스레드'); }
+
+    function renderHead() {
+        const head = $('tg-conv-head');
+        if (!head) return;
+        const d = currentDialog();
+        const name = d ? (d.title || d.username || d.chat_id) : (state.currentChatId || '대화를 선택하세요');
+        if (!isThreaded(d)) { head.textContent = name; return; }
+        const t = currentTopic();
+        let html = '';
+        if (state.currentTopicId != null) {
+            html += '<button type="button" class="btn btn-xs btn-secondary tg-topic-back" onclick="tgBackToTopics()">← 스레드</button>';
+        }
+        html += `<span class="tg-conv-title">${esc(name)}${t ? ' · ' + esc(topicTitle(t)) : ''}</span>`;
+        if (t && t.closed) html += '<span class="tg-topic-flag">🔒 닫힘</span>';
+        html += '<span class="tg-spacer"></span>';
+        if (d.can_create_topics) {
+            html += '<button type="button" class="btn btn-xs btn-primary tg-topic-new" onclick="tgOpenTopicModal()">＋ 새 스레드</button>';
+        }
+        head.innerHTML = html;
+    }
+
+    // 보낼 대상: 일반 대화(plain), 토픽(topic), 새 토픽 만들기(create)
+    function sendTarget() {
+        const d = currentDialog();
+        if (!isThreaded(d)) return { mode: 'plain' };
+        const t = currentTopic();
+        // 봇이 사용자 토픽 생성을 허용하면 General/목록에서 보낸 메시지는 새 스레드가 된다(텔레그램 클라이언트와 같은 규칙)
+        if (!t || (t.general && d.can_create_topics)) return d.can_create_topics ? { mode: 'create' } : { mode: 'none' };
+        return { mode: 'topic', topicId: t.topic_id };
+    }
+
+    function updateCompose() {
+        const input = $('tg-compose-input');
+        const btn = $('tg-send-btn');
+        if (!input || !btn) return;
+        let enabled = !!state.currentChatId;
+        let hint = COMPOSE_HINT;
+        const d = currentDialog();
+        if (isThreaded(d)) {
+            const t = currentTopic();
+            const target = sendTarget();
+            if (target.mode === 'none') { enabled = false; hint = '스레드를 선택하세요'; }
+            else if (target.mode === 'create') hint = CREATE_HINT;
+            else if (t && t.closed) { enabled = false; hint = '닫힌 스레드에는 보낼 수 없습니다'; }
+        }
+        input.disabled = !enabled;
+        btn.disabled = !enabled;
+        input.placeholder = hint;
+    }
+
     window.tgOpenDialog = async function (chatId) {
         state.currentChatId = chatId;
+        state.currentTopicId = null;
         state.oldestId = null;
+        state.topics = [];
+        state.topicsNext = null;
         renderDialogs();
-        const d = state.dialogs.find(x => x.chat_id === chatId);
-        $('tg-conv-head').textContent = d ? (d.title || d.username || chatId) : chatId;
-        $('tg-compose-input').disabled = false;
-        $('tg-send-btn').disabled = false;
-        $('tg-messages').innerHTML = '<div class="tg-empty">메시지를 불러오는 중…</div>';
-        await loadHistory(chatId, false);
-        $('tg-compose-input').focus();
+        const d = currentDialog();
+        renderHead();
+        updateCompose();
+        $('tg-messages').innerHTML = `<div class="tg-empty">${isThreaded(d) ? '스레드를' : '메시지를'} 불러오는 중…</div>`;
+        if (isThreaded(d)) await loadTopics(false);
+        else await loadHistory(chatId, false);
+        const input = $('tg-compose-input');
+        if (input && !input.disabled) input.focus();
     };
 
     async function loadHistory(chatId, prepend) {
+        const topicId = state.currentTopicId;
         let res;
         try {
-            res = await rpc('telegram_history', chatId, 30, prepend ? state.oldestId : null);
+            res = await rpc('telegram_history', chatId, 30, prepend ? state.oldestId : null, topicId);
         } catch (e) { return; }
+        if (chatId !== state.currentChatId || topicId !== state.currentTopicId) return;   // 그사이 다른 대화/토픽을 열었다
         if (!res || res.ok !== true) {
             if (!prepend) $('tg-messages').innerHTML = `<div class="tg-empty">${esc(errText(res))}</div>`;
+            if (res && res.error === 'topic_not_found') { state.currentTopicId = null; loadTopics(false); }
             return;
         }
         const msgs = res.messages || [];
         if (msgs.length) state.oldestId = msgs[0].id;
         renderMessages(msgs, prepend);
     }
+
+    // ---- 스레드 토픽 (contract v1.2) ------------------------------------------
+    function sortTopics() {
+        state.topics.sort((a, b) => {
+            if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+            const da = a.last_message ? a.last_message.date : 0;
+            const db = b.last_message ? b.last_message.date : 0;
+            return db - da;
+        });
+    }
+
+    function topicIcon(t) {
+        if (t.icon_emoji) return esc(t.icon_emoji);
+        if (t.general) return '#';
+        const color = Number.isInteger(t.icon_color) && t.icon_color > 0
+            ? `#${(t.icon_color >>> 0).toString(16).padStart(6, '0').slice(-6)}` : 'var(--text-secondary)';
+        return `<span style="color:${color}">●</span>`;
+    }
+
+    function renderTopics() {
+        const box = $('tg-messages');
+        if (!box) return;
+        if (!state.topics.length) {
+            box.innerHTML = '<div class="tg-empty">스레드가 없습니다.</div>';
+            return;
+        }
+        const items = state.topics.map(t => {
+            const id = Number(t.topic_id);
+            const flags = (t.pinned ? '<span class="tg-topic-flag" title="고정">📌</span>' : '') +
+                (t.closed ? '<span class="tg-topic-flag" title="닫힘">🔒</span>' : '');
+            const badge = t.unread > 0 ? `<span class="tg-badge">${t.unread > 99 ? '99+' : t.unread}</span>` : '';
+            const preview = t.last_message ? esc(t.last_message.text || '') : '';
+            const when = t.last_message ? `<span class="tg-topic-time">${fmtTime(t.last_message.date)}</span>` : '';
+            return `<div class="tg-topic" data-topic="${id}" onclick="tgOpenTopic(${id})">
+                <span class="tg-topic-icon">${topicIcon(t)}</span>
+                <div class="tg-topic-body">
+                    <div class="tg-topic-top"><span class="tg-topic-title">${esc(topicTitle(t))}</span>${flags}${when}${badge}</div>
+                    <div class="tg-dialog-preview">${preview}</div>
+                </div>
+            </div>`;
+        }).join('');
+        const more = state.topicsNext
+            ? '<div class="tg-load-more"><button class="btn btn-xs btn-secondary" onclick="tgLoadMoreTopics()">스레드 더 보기</button></div>' : '';
+        box.innerHTML = `<div class="tg-topic-list">${items}</div>${more}`;
+        box.scrollTop = 0;
+    }
+
+    async function loadTopics(more) {
+        const chat = state.currentChatId;
+        if (!chat) return;
+        let res;
+        try {
+            res = await rpc('telegram_topics', chat, 50, more ? state.topicsNext : null);
+        } catch (e) { return; }
+        if (chat !== state.currentChatId) return;
+        if (!res || res.ok !== true) {
+            if (!more && state.currentTopicId == null) $('tg-messages').innerHTML = `<div class="tg-empty">${esc(errText(res))}</div>`;
+            return;
+        }
+        const list = res.topics || [];
+        if (more) {
+            const known = new Set(state.topics.map(t => t.topic_id));
+            state.topics = state.topics.concat(list.filter(t => !known.has(t.topic_id)));
+        } else {
+            state.topics = list;
+        }
+        state.topicsNext = res.next_offset || null;
+        if (state.currentTopicId == null) renderTopics();
+        renderHead();
+        updateCompose();
+    }
+
+    function upsertTopic(topic) {
+        if (!topic || topic.topic_id == null) return null;
+        const i = state.topics.findIndex(t => t.topic_id === topic.topic_id);
+        if (i >= 0) {
+            const old = state.topics[i];
+            state.topics[i] = Object.assign({}, old, topic, { last_message: topic.last_message || old.last_message });
+        } else {
+            state.topics.push(topic);
+        }
+        sortTopics();
+        return state.topics.find(t => t.topic_id === topic.topic_id);
+    }
+
+    window.tgOpenTopic = async function (topicId) {
+        state.currentTopicId = topicId;
+        state.oldestId = null;
+        const t = currentTopic();
+        if (t) t.unread = 0;
+        renderHead();
+        updateCompose();
+        $('tg-messages').innerHTML = '<div class="tg-empty">메시지를 불러오는 중…</div>';
+        await loadHistory(state.currentChatId, false);
+        const input = $('tg-compose-input');
+        if (input && !input.disabled) input.focus();
+    };
+
+    window.tgBackToTopics = function () {
+        state.currentTopicId = null;
+        state.oldestId = null;
+        renderHead();
+        updateCompose();
+        renderTopics();
+        loadTopics(false);
+    };
+
+    window.tgLoadMoreTopics = function () { loadTopics(true); };
+
+    // 새 토픽 만들기 + 첫 메시지. 성공하면 그 토픽을 연다. 반환: 입력을 비워도 되면 true
+    async function createTopic(text, title) {
+        const chat = state.currentChatId;
+        const res = await rpc('telegram_create_topic', chat, text, title || '');
+        if (chat !== state.currentChatId) return !!(res && res.ok);
+        if (res && res.topic) upsertTopic(res.topic);
+        if (res && res.ok && res.topic) {
+            await window.tgOpenTopic(res.topic.topic_id);
+            return true;
+        }
+        if (typeof showToast === 'function') showToast('스레드 만들기 실패', errText(res), '⚠️');
+        if (res && res.topic) {
+            // 토픽은 만들어졌고 첫 메시지만 실패: 빈 토픽을 보여 주고 입력은 남겨 둔다
+            await window.tgOpenTopic(res.topic.topic_id);
+        } else if (state.currentTopicId == null) {
+            renderTopics();
+        }
+        return false;
+    }
+
+    window.tgOpenTopicModal = function () {
+        const m = $('tg-topic-modal');
+        if (!m) return;
+        $('tg-topic-title').value = '';
+        $('tg-topic-text').value = '';
+        setInline($('tg-topic-msg'), '', '');
+        m.classList.add('show');
+        setTimeout(() => $('tg-topic-title').focus(), 30);
+    };
+
+    window.tgCloseTopicModal = function () {
+        const m = $('tg-topic-modal');
+        if (m) m.classList.remove('show');
+    };
+
+    window.tgCreateTopicConfirm = async function () {
+        const text = $('tg-topic-text').value;
+        const title = $('tg-topic-title').value.trim();
+        if (!text.trim()) { setInline($('tg-topic-msg'), '첫 메시지를 입력해 주세요.', 'err'); return; }
+        const btn = $('tg-topic-create-btn');
+        btn.disabled = true;
+        try {
+            if (await createTopic(text, title)) window.tgCloseTopicModal();
+            else setInline($('tg-topic-msg'), '스레드를 만들지 못했습니다. 알림 내용을 확인해 주세요.', 'err');
+        } catch (e) {
+            setInline($('tg-topic-msg'), e.message || String(e), 'err');
+        } finally {
+            btn.disabled = false;
+        }
+    };
 
     // ---- 미디어 (contract v1.1) ----------------------------------------------
     const MEDIA_META = {
@@ -515,24 +746,33 @@
     window.tgSendAction = async function () {
         const input = $('tg-compose-input');
         const text = input.value;
-        if (!text.trim() || !state.currentChatId) return;
+        if (!text.trim() || !state.currentChatId || input.disabled) return;
+        const target = sendTarget();
+        if (target.mode === 'none') return;
         input.disabled = true;
         $('tg-send-btn').disabled = true;
         try {
-            const res = await rpc('telegram_send', state.currentChatId, text);
+            if (target.mode === 'create') {
+                if (await createTopic(text, '')) { input.value = ''; input.style.height = '42px'; }
+                return;
+            }
+            const res = await rpc('telegram_send', state.currentChatId, text, target.mode === 'topic' ? target.topicId : null);
             if (res && res.ok && res.message) {
                 appendMessage(res.message);
                 input.value = '';
                 input.style.height = '42px';
             } else {
                 if (typeof showToast === 'function') showToast('전송 실패', errText(res), '⚠️');
+                if (res && res.error === 'topic_closed') {
+                    const t = currentTopic();
+                    if (t) { t.closed = true; renderHead(); }
+                }
             }
         } catch (e) {
             if (typeof showToast === 'function') showToast('전송 오류', e.message || String(e), '⚠️');
         } finally {
-            input.disabled = false;
-            $('tg-send-btn').disabled = false;
-            input.focus();
+            updateCompose();
+            if (!input.disabled) input.focus();
         }
     };
 
@@ -556,12 +796,52 @@
             // 새 봇 대화: 다음 목록 갱신에서 채워진다
             loadDialogs();
         }
+        if (data.chat_id === state.currentChatId && data.message) {
+            if (isThreaded(dlg)) {
+                onTopicMessage(data);
+            } else {
+                appendMessage(data.message);
+                if (dlg) dlg.unread = 0;   // 열려 있는 대화는 읽음 처리
+            }
+        }
         renderDialogs();
         updateTabBadge();
-        if (data.chat_id === state.currentChatId && data.message) {
-            appendMessage(data.message);
-            if (dlg) dlg.unread = 0;   // 열려 있는 대화는 읽음 처리
+    }
+
+    // 스레드 대화의 푸시 메시지: 열린 토픽이면 붙이고, 아니면 그 토픽의 안 읽은 수만 올린다
+    function onTopicMessage(data) {
+        const tid = data.topic_id != null ? data.topic_id : data.message.topic_id;
+        const t = tid != null ? state.topics.find(x => x.topic_id === tid) : null;
+        if (t) {
+            t.last_message = data.message;
+            t.unread = data.topic_unread != null ? data.topic_unread : (t.unread || 0) + (data.message.out ? 0 : 1);
         }
+        if (tid != null && tid === state.currentTopicId) {
+            appendMessage(data.message);
+            if (t) t.unread = 0;
+            return;
+        }
+        if (!t) { loadTopics(false); return; }   // 처음 보는 토픽: 목록을 다시 받는다
+        sortTopics();
+        if (state.currentTopicId == null) renderTopics();
+    }
+
+    function onTopicUpdate(data) {
+        if (!data || data.chat_id !== state.currentChatId || !isThreaded(currentDialog())) return;
+        const topic = data.topic || {};
+        if (topic.topic_id == null) return;
+        if (data.deleted) {
+            state.topics = state.topics.filter(t => t.topic_id !== topic.topic_id);
+            if (state.currentTopicId === topic.topic_id) {
+                state.currentTopicId = null;
+                if (typeof showToast === 'function') showToast('스레드 삭제됨', '열려 있던 스레드가 삭제되어 목록으로 돌아갑니다.', 'ℹ️');
+            }
+        } else {
+            upsertTopic(topic);
+        }
+        if (state.currentTopicId == null) renderTopics();
+        renderHead();
+        updateCompose();
     }
 
     function onDialogUpdate(data) {
@@ -576,7 +856,10 @@
     function startPolling() {
         if (state.pollTimer) return;
         state.pollTimer = setInterval(() => {
-            if (state.active && !state.wsConnected) loadDialogs();
+            if (!state.active || state.wsConnected) return;
+            loadDialogs();
+            // 스레드 목록을 보고 있으면 토픽별 안 읽은 수도 맞춘다
+            if (isThreaded(currentDialog()) && state.currentTopicId == null) loadTopics(false);
         }, POLL_MS);
     }
     function stopPolling() {
@@ -624,5 +907,6 @@
         window.eel.expose(onWsState, 'on_telegram_ws_state');
         window.eel.expose(onMediaProgress, 'on_telegram_media_progress');
         window.eel.expose(onMediaDone, 'on_telegram_media_done');
+        window.eel.expose(onTopicUpdate, 'on_telegram_topic_update');
     }
 })();

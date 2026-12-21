@@ -38,6 +38,9 @@
       "on_telegram_message": [
         "web/js/telegram.js"
       ],
+      "on_telegram_topic_update": [
+        "web/js/telegram.js"
+      ],
       "on_telegram_ws_state": [
         "web/js/telegram.js"
       ],
@@ -960,6 +963,9 @@
       "sync_redmine_issues": [
         "services/redmine_service.py"
       ],
+      "telegram_create_topic": [
+        "services/telegram_service.py"
+      ],
       "telegram_dialogs": [
         "services/telegram_service.py"
       ],
@@ -994,6 +1000,9 @@
         "services/telegram_service.py"
       ],
       "telegram_status": [
+        "services/telegram_service.py"
+      ],
+      "telegram_topics": [
         "services/telegram_service.py"
       ],
       "test_imap_connection": [

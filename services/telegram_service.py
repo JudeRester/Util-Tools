@@ -13,6 +13,8 @@ PC 는 텔레그램 서버에 직접 연결하지 않고, 오직 http://127.0.0.
 - (contract v1.1) 미디어는 누를 때만 GET /api/media 로 받는다.
   사진 미리보기는 이미지 형식만 data URL 로 돌려주고, 저장은 저장 대화상자로 고른 경로에 백그라운드로 스트리밍한다
   (진행/완료는 rpc.emit). 받은 파일은 실행하지 않으며, 이 세션에서 저장한 파일만 탐색기에서 위치를 열 수 있다.
+- (contract v1.2) 스레드 모드 봇은 토픽 단위로 history/send 하고, 토픽 목록·생성은 /api/topics 로 한다.
+  WebSocket 의 topic_update 프레임은 on_telegram_topic_update 로 프론트에 전달한다.
 """
 import base64
 import itertools
@@ -45,6 +47,7 @@ EVENT_DIALOG_UPDATE = "on_telegram_dialog_update"
 EVENT_WS_STATE = "on_telegram_ws_state"
 EVENT_MEDIA_PROGRESS = "on_telegram_media_progress"
 EVENT_MEDIA_DONE = "on_telegram_media_done"
+EVENT_TOPIC_UPDATE = "on_telegram_topic_update"
 
 # 미디어
 MEDIA_READ_TIMEOUT = 60                 # 청크 사이 최대 대기(초). 계약 v1.1
@@ -145,21 +148,29 @@ def _parse_error(http_error):
         detail = json.loads(http_error.read().decode("utf-8", errors="replace"))
     except Exception:  # noqa: BLE001
         detail = {}
+    if not isinstance(detail, dict):
+        detail = {}
     out = {
         "error": detail.get("error") or f"http_{http_error.code}",
         "message": detail.get("message") or f"HTTP {http_error.code}",
         "http": http_error.code,
     }
-    if "retry_after" in detail:
-        out["retry_after"] = detail["retry_after"]
+    for key in _ERROR_EXTRA_KEYS:
+        if key in detail:
+            out[key] = detail[key]
     return out
+
+
+# 실패 응답에서 그대로 넘기는 추가 필드: flood_wait 의 retry_after, POST /api/topics 부분 실패의 topic(v1.2)
+_ERROR_EXTRA_KEYS = ("retry_after", "topic")
 
 
 def _fail(err):
     """에러 dict 을 프론트 공통 실패 응답으로."""
     out = {"ok": False, "error": err.get("error", "internal"), "message": err.get("message", "")}
-    if "retry_after" in err:
-        out["retry_after"] = err["retry_after"]
+    for key in _ERROR_EXTRA_KEYS:
+        if key in err:
+            out[key] = err[key]
     return out
 
 
@@ -240,11 +251,21 @@ def telegram_dialogs():
     return data
 
 
+def _topic_id(value):
+    """토픽 ID 를 정수로. None/빈 값이면 None(토픽 지정 없음 = v1 동작)."""
+    if value is None or str(value).strip() == "":
+        return None
+    return int(value)
+
+
 @rpc.expose
-def telegram_history(chat_id, limit=30, before_id=None):
+def telegram_history(chat_id, limit=30, before_id=None, topic_id=None):
     params = {"chat": str(chat_id or "").strip(), "limit": int(limit) if limit else 30}
     if before_id is not None:
         params["before_id"] = int(before_id)
+    topic = _topic_id(topic_id)
+    if topic is not None:
+        params["topic"] = topic
     data, err = _request("GET", "/api/history", params=params)
     if err:
         return _fail(err)
@@ -252,9 +273,42 @@ def telegram_history(chat_id, limit=30, before_id=None):
 
 
 @rpc.expose
-def telegram_send(chat_id, text):
+def telegram_send(chat_id, text, topic_id=None):
     body = {"chat_id": str(chat_id or "").strip(), "text": str(text if text is not None else "")}
+    topic = _topic_id(topic_id)
+    if topic is not None:
+        body["topic_id"] = topic
     data, err = _request("POST", "/api/send", body=body)
+    if err:
+        return _fail(err)
+    return data
+
+
+# ---------------------------------------------------------------------------
+# 스레드 모드 토픽 (contract v1.2)
+# ---------------------------------------------------------------------------
+@rpc.expose
+def telegram_topics(chat_id, limit=50, offset=None):
+    """스레드 모드 봇의 토픽 목록. offset 은 이전 응답의 next_offset 을 그대로 넘긴다."""
+    params = {"chat": str(chat_id or "").strip(), "limit": int(limit) if limit else 50}
+    if isinstance(offset, dict):
+        for key in ("offset_date", "offset_id", "offset_topic"):
+            if offset.get(key) is not None:
+                params[key] = int(offset[key])
+    data, err = _request("GET", "/api/topics", params=params)
+    if err:
+        return _fail(err)
+    return data
+
+
+@rpc.expose
+def telegram_create_topic(chat_id, text, title=""):
+    """새 토픽을 만들고 첫 메시지를 보낸다. 부분 실패(토픽만 생성)면 ok:false 와 topic 이 함께 온다."""
+    body = {"chat_id": str(chat_id or "").strip(), "text": str(text if text is not None else "")}
+    clean_title = str(title or "").strip()
+    if clean_title:
+        body["title"] = clean_title
+    data, err = _request("POST", "/api/topics", body=body)
     if err:
         return _fail(err)
     return data
@@ -470,11 +524,19 @@ def _on_ws_message(_ws, raw):
             "chat_id": frame.get("chat_id"),
             "message": frame.get("message"),
             "unread": frame.get("unread"),
+            "topic_id": frame.get("topic_id"),          # v1.2 (스레드가 아니면 None)
+            "topic_unread": frame.get("topic_unread"),  # v1.2
         })
     elif ftype == "dialog_update":
         rpc.emit(EVENT_DIALOG_UPDATE, {
             "chat_id": frame.get("chat_id"),
             "unread": frame.get("unread"),
+        })
+    elif ftype == "topic_update":
+        rpc.emit(EVENT_TOPIC_UPDATE, {
+            "chat_id": frame.get("chat_id"),
+            "topic": frame.get("topic"),
+            "deleted": bool(frame.get("deleted")),
         })
 
 

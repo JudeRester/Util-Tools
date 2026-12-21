@@ -312,5 +312,98 @@ class TelegramMediaTest(_RelayBase):
         self.assertEqual(tg.safe_filename("name. "), "name")
 
 
+class TelegramTopicsTest(_RelayBase):
+    """contract v1.2: 스레드 모드 토픽 지정, 토픽 목록/생성, 부분 실패, WebSocket 프레임 전달."""
+
+    def _query(self, req):
+        from urllib.parse import parse_qs, urlparse
+        return {k: v[0] for k, v in parse_qs(urlparse(req["path"]).query).items()}
+
+    def test_history_with_topic_sends_topic_param(self):
+        _mock["body"] = {"ok": True, "chat_id": "5", "topic_id": 120, "messages": []}
+        tg.telegram_history("5", 30, None, 120)
+        q = self._query(_mock["requests"][0])
+        self.assertEqual(q["topic"], "120")
+        self.assertNotIn("before_id", q)
+
+    def test_history_without_topic_keeps_v1_request(self):
+        _mock["body"] = {"ok": True, "chat_id": "5", "messages": []}
+        tg.telegram_history("5", 30, 40, None)
+        self.assertNotIn("topic", self._query(_mock["requests"][0]))
+        tg.telegram_history("5", 30, None, "")
+        self.assertNotIn("topic", self._query(_mock["requests"][1]))
+
+    def test_send_with_and_without_topic(self):
+        _mock["body"] = {"ok": True, "message": {"id": 1, "text": "hi", "date": 0, "out": True, "topic_id": 120}}
+        tg.telegram_send("5", "hi", 120)
+        tg.telegram_send("5", "hi")
+        self.assertEqual(_mock["requests"][0]["body"], {"chat_id": "5", "text": "hi", "topic_id": 120})
+        self.assertEqual(_mock["requests"][1]["body"], {"chat_id": "5", "text": "hi"})
+
+    def test_topics_request_and_offset_passthrough(self):
+        _mock["body"] = {"ok": True, "chat_id": "5", "topics": [], "next_offset": None}
+        tg.telegram_topics("5", 50, {"offset_date": 1734300000, "offset_id": 401, "offset_topic": 98})
+        req = _mock["requests"][0]
+        self.assertEqual(req["method"], "GET")
+        self.assertTrue(req["path"].startswith("/api/topics?"))
+        self.assertEqual(self._query(req), {"chat": "5", "limit": "50", "offset_date": "1734300000",
+                                            "offset_id": "401", "offset_topic": "98"})
+        tg.telegram_topics("5")
+        self.assertEqual(self._query(_mock["requests"][1]), {"chat": "5", "limit": "50"})
+
+    def test_create_topic_body_and_title_optional(self):
+        _mock["body"] = {"ok": True, "topic": {"topic_id": 133}, "message": {"id": 470, "topic_id": 133}}
+        tg.telegram_create_topic("5", "첫 메시지", "새 작업")
+        tg.telegram_create_topic("5", "첫 메시지", "  ")
+        self.assertEqual(_mock["requests"][0]["method"], "POST")
+        self.assertEqual(_mock["requests"][0]["path"], "/api/topics")
+        self.assertEqual(_mock["requests"][0]["body"], {"chat_id": "5", "text": "첫 메시지", "title": "새 작업"})
+        self.assertEqual(_mock["requests"][1]["body"], {"chat_id": "5", "text": "첫 메시지"})
+
+    def test_partial_failure_keeps_topic_on_error_status(self):
+        topic = {"topic_id": 133, "title": "새 작업"}
+        _mock["status"] = 500
+        _mock["body"] = {"ok": False, "error": "internal", "message": "send failed", "topic": topic}
+        res = tg.telegram_create_topic("5", "첫 메시지", "새 작업")
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["topic"], topic)
+
+    def test_partial_failure_keeps_topic_on_200(self):
+        topic = {"topic_id": 133, "title": "새 작업"}
+        _mock["body"] = {"ok": False, "error": "flood_wait", "message": "wait", "retry_after": 5, "topic": topic}
+        res = tg.telegram_create_topic("5", "첫 메시지")
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["topic"], topic)
+
+    def test_topic_errors_pass_through(self):
+        for status, code in ((404, "topic_not_found"), (409, "topic_closed"), (403, "topic_create_forbidden")):
+            _mock["status"] = status
+            _mock["body"] = {"ok": False, "error": code, "message": code}
+            with self.subTest(code=code):
+                self.assertEqual(tg.telegram_send("5", "hi", 120)["error"], code)
+
+    def test_ws_frames_forward_topic_fields(self):
+        events = []
+        orig = tg.rpc.emit
+        tg.rpc.emit = lambda name, *args: events.append((name, args[0])) or True
+        try:
+            tg._on_ws_message(None, json.dumps({"type": "message", "chat_id": "5", "unread": 4, "topic_id": 120,
+                                                "topic_unread": 2, "message": {"id": 9, "topic_id": 120}}))
+            tg._on_ws_message(None, json.dumps({"type": "message", "chat_id": "6", "unread": 1,
+                                                "message": {"id": 3}}))
+            tg._on_ws_message(None, json.dumps({"type": "topic_update", "chat_id": "5",
+                                                "topic": {"topic_id": 120, "closed": True}, "deleted": False}))
+            tg._on_ws_message(None, json.dumps({"type": "topic_update", "chat_id": "5",
+                                                "topic": {"topic_id": 99}, "deleted": True}))
+        finally:
+            tg.rpc.emit = orig
+        self.assertEqual(events[0], (tg.EVENT_MESSAGE, {"chat_id": "5", "message": {"id": 9, "topic_id": 120},
+                                                        "unread": 4, "topic_id": 120, "topic_unread": 2}))
+        self.assertIsNone(events[1][1]["topic_id"])
+        self.assertEqual(events[2], (tg.EVENT_TOPIC_UPDATE, {"chat_id": "5", "topic": {"topic_id": 120, "closed": True},
+                                                             "deleted": False}))
+        self.assertTrue(events[3][1]["deleted"])
+
+
 if __name__ == "__main__":
     unittest.main()
