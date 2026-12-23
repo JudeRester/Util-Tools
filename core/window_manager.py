@@ -27,7 +27,6 @@ MAIN_SIZE = (960, 680)
 MAIN_MIN_SIZE = (720, 480)
 ENV_TEST_MODE = "UTILTOOLS_TEST_MODE"
 ENV_DEBUG_PORT = "UTILTOOLS_WEBVIEW_DEBUG_PORT"   # 테스트 전용: WebView2 원격 디버깅 포트(CDP)
-ENV_BROWSER_DEBUG_PORT = "UTILTOOLS_BROWSER_DEBUG_PORT"   # 테스트 전용: Eel 모드 Chrome 창의 원격 디버깅 포트
 
 
 def test_debug_port(env_name: str) -> Optional[int]:

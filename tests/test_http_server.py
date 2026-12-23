@@ -1,7 +1,7 @@
 """
 tests/test_http_server.py
-core/http_server.py(webview2 모드 서버)와, 같은 라우트가 이 서버에서 OCR/Whisper 인증 정책대로 동작하는지 검증한다.
-실제 HTTP 로 확인하고 저장소/DB 는 격리된 임시 경로만 쓴다. Eel 쪽 동일 정책은 scripts/test_rpc_seam_functional.py 가 검증한다.
+core/http_server.py(앱의 유일한 HTTP 서버)와, 같은 라우트가 이 서버에서 OCR/Whisper 인증 정책대로 동작하는지 검증한다.
+실제 HTTP 로 확인하고 저장소/DB 는 격리된 임시 경로만 쓴다.
 """
 import os as _os
 import sys as _sys

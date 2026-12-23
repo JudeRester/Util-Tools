@@ -13,7 +13,7 @@ stateDiagram-v2
     state WindowlessLauncher {
         [*] --> CheckSingleInstance : 싱글 인스턴스 검사
         CheckSingleInstance --> InitTray : pystray 시스템 트레이 초기화
-        InitTray --> StartEelServer : 백그라운드 비동기 Eel 서버 기동
+        InitTray --> StartEelServer : core/http_server.py 기동 (Eel 서버는 Task 19 에서 제거)
     }
     
     WindowlessLauncher --> HiddenState : 트레이 상주 (검은색 콘솔 창 0)
@@ -52,7 +52,7 @@ stateDiagram-v2
      - 완전 종료(`shutdown_app`): `os._exit(0)`으로 프로세스 클린 종료.
      - 즉시 재시작(`restart_app`): `subprocess.Popen([sys.executable, 'run.pyw' 또는 'main.py'])`으로 독립된 자식 프로세스를 분기한 후 부모 프로세스 종료.
 
-### 1-4. 독립 애플리케이션 브라우저 프로파일 격리 (`data/browser_profile`)
+### 1-4. 독립 애플리케이션 브라우저 프로파일 격리 (`data/browser_profile`, Task 19 이후 사용 안 함 — 현재는 `data/webview_profile`, 1-15 참고)
 - **문제 정의**: Eel 브라우저 구동 시 기본 사용자 데이터 디렉토리 인자가 생략될 경우, Chrome 마스터 프로세스가 사용자의 기본 프로파일(`%LOCALAPPDATA%\Google\Chrome\User Data\Default`)을 점유하고 `--disable-extensions`를 적용하여 사용자의 일상 브라우저 확장프로그램 인증 세션이 만료되는 결함이 발생.
 - **엔지니어링 격리 조치**:
   - [`core.paths.BROWSER_PROFILE_DIR`](../core/paths.py) (`data/browser_profile`)를 신설.
@@ -67,8 +67,8 @@ stateDiagram-v2
 - **백로그 관리**:
   - 상세한 4단계 무회귀 전환 로드맵 및 DoD는 [GitHub Issue #1](https://github.com/JudeRester/Util-Tools/issues/1)에 공식 백로그로 등록 및 관리 중.
 
-### 1-6. 프론트엔드 통신 이음새 (`core/rpc.py`, `core/rpc_eel.py`)
-- **목적**: 서비스 모듈이 `eel`을 직접 임포트하지 않고 `core.rpc` API만 사용하도록 하여, 전송 계층(현재 Eel, 이후 WebView2)을 어댑터 교체로 바꿀 수 있게 한다. `import eel`은 [`core/rpc_eel.py`](../core/rpc_eel.py)에만 둔다.
+### 1-6. 프론트엔드 통신 이음새 (`core/rpc.py`; Eel 어댑터 `core/rpc_eel.py` 는 Task 19 에서 제거, 1-19)
+- **목적**: 서비스 모듈이 `eel`을 직접 임포트하지 않고 `core.rpc` API만 사용하도록 하여, 전송 계층(현재 Eel, 이후 WebView2)을 어댑터 교체로 바꿀 수 있게 한다. Task 19 이후 어댑터는 `core/rpc_webview.py` 하나이고, 저장소 어디에서도 `eel` 패키지를 임포트하지 않는다.
 - **API**:
 
 | API | 역할 | 기존 코드 |
@@ -88,7 +88,7 @@ stateDiagram-v2
 - **RPC 계약 검증**:
   - `python scripts/rpc_contract.py --check`: Python 공개 함수, 푸시, JS 참조, JS 수신 핸들러를 정적으로 수집해 `tests/rpc_contract_snapshot.json`과 비교한다. RPC 표면을 의도적으로 바꾼 경우 `--update-snapshot`으로 기준선을 갱신한다.
   - `python -m unittest tests.test_rpc_contract tests.test_rpc_seam`: 수집기와 이음새 단위 테스트.
-  - `python scripts/test_rpc_seam_functional.py`: 브라우저 없이 Eel 서버를 띄워 HTTP 라우트, WebSocket RPC, 백그라운드 스레드 푸시, 클라이언트 종료 후 `emit`의 비블로킹 동작을 검증한다.
+  - (Task 19 에서 삭제) `python scripts/test_rpc_seam_functional.py`: 브라우저 없이 Eel 서버를 띄워 HTTP 라우트, WebSocket RPC, 백그라운드 스레드 푸시, 클라이언트 종료 후 `emit`의 비블로킹 동작을 검증한다.
 
 ### 1-7. 서비스 수명 주기 (`core/lifecycle.py`, `core/lazy.py`)
 - **규칙**: `services/*.py`는 임포트만으로 스레드를 띄우거나 DB/디렉토리를 만들지 않는다. 그런 작업은 모듈의 `init()`에서 수행하고 종료 시 `shutdown()`으로 정리한다. `init()`은 멱등이어야 하고 `shutdown()`은 블로킹하지 않는다.
@@ -178,7 +178,7 @@ env_isolation.bootstrap()
 - **비활성 탭**: `switchTab()`은 비활성/미등록 탭을 무시하고, 저장된 활성 탭이 비활성 모듈이면 첫 활성 탭으로 대체한다. 비활성 모듈의 RPC는 `module_disabled` 오류 객체를 반환한다.
 - **공용 헬퍼**: 모듈들이 공유하는 `escapeHtml`, `escapeHtmlAttr`, `escapeJsString`은 `app.js`(셸)에 있다. 이전에는 `escapeHtmlAttr`가 `email_viewer.js`에만 정의되어 `generator`가 `emails` 모듈에 숨은 의존성을 갖고 있었다. 모듈 간 호출(예: `ocr` -> `createNoteWithContent`)은 모두 `typeof ... === 'function'` 가드 뒤에 있어 대상 모듈이 로드되지 않았거나 비활성이어도 건너뛴다.
 - **위젯**: `web/js/widget_modules.js`가 `widget.html`의 탭을 매니페스트의 `widget_tab`에 맞춘다. 비활성 모듈의 탭 버튼과 패널을 제거하고, 활성 탭이 제거되면 남은 첫 탭을 연다.
-- **검증**: `scripts/frontend_harness.py`가 격리된 Eel 서버와 헤드리스 Chrome(임시 프로파일)을 CDP로 제어한다. `python -m unittest tests.test_frontend_smoke tests.test_frontend_modules tests.test_frontend_widget`는 Chrome/Edge가 없으면 건너뛴다.
+- **검증**: `scripts/frontend_harness.py`가 격리된 앱 서버(Task 19 이후 HttpServer + WebviewAdapter + 가짜 pywebview 만, 이전에는 Eel 서버)와 헤드리스 Chrome(임시 프로파일)을 CDP로 제어한다. `python -m unittest tests.test_frontend_smoke tests.test_frontend_modules tests.test_frontend_widget`는 Chrome/Edge가 없으면 건너뛴다.
 
 ### 1-12. 기능 관리 (`web/js/module_manager.js`, `save_module_settings`)
 - **위치**: `system` 탭의 "기능 관리" 버튼 → `#module-manager-modal`. 핵심 모듈은 스위치가 잠겨 있다.
@@ -194,11 +194,11 @@ env_isolation.bootstrap()
 - **세션 쿠키**: 페이지(`/`, `*.html`) 응답에만 `SessionCookiePlugin` 이 붙인다. `bottle.static_file` 이 반환하는 응답에서도 유지되도록 훅 대신 플러그인을 쓴다. 쿠키 값과 JS 가 읽는 토큰(`get_session_token()`)은 서로 다른 값이다.
 - **다른 사이트의 요청**: 단순 POST 는 서버까지 도달하므로 토큰이 필수이고, 쿠키는 다른 사이트 요청에 실리지 않는다(Task 13 PoC 7절).
 - **`core/http_server.py`(webview2 모드)**: `rpc` 에 등록된 라우트/플러그인을 재생하는 스레드 WSGI(Bottle) 서버. 모든 요청에 루프백/Host/포트 검사를 걸고, `.html/.js/.css/.json` 은 `Cache-Control: no-cache`(영속 프로필의 오래된 캐시 방지), `/eel.js` 는 `web/js/eel_bridge.js`(Task 15)로 서빙한다. HTTP/1.0 이라 연결당 스레드가 요청 후 끝난다. `SO_REUSEADDR` 를 꺼서 이미 쓰는 포트에 중복 바인딩되지 않는다.
-- **포트**: 마지막 포트(`app_settings.json` 의 `http_port`) → `18760` 대역 40개 → OS 지정. localStorage/IndexedDB 는 origin(포트 포함)별이라 같은 포트를 최대한 재사용한다. Eel 모드의 포트 선택은 그대로(`8000`~)다.
-- **테스트**: `tests/test_http_security.py`, `tests/test_http_server.py`(OCR/Whisper 라우트 정책 포함), `tests/test_frontend_http_auth.py`(Eel 서버 + 헤드리스 Chrome), `scripts/test_rpc_seam_functional.py`.
+- **포트**: 마지막 포트(`app_settings.json` 의 `http_port`) → `18760` 대역 40개 → OS 지정. localStorage/IndexedDB 는 origin(포트 포함)별이라 같은 포트를 최대한 재사용한다. (Eel 모드의 `8000`~ 포트 선택은 Task 19 에서 제거)
+- **테스트**: `tests/test_http_security.py`, `tests/test_http_server.py`(OCR/Whisper 라우트 정책 포함), `tests/test_frontend_http_auth.py`(HttpServer + 브리지 + 헤드리스 Chrome), `scripts/test_rpc_seam_functional.py`.
 
 ### 1-14. webview2 RPC 어댑터와 Eel 호환 브리지 (`core/rpc_webview.py`, `web/js/eel_bridge.js`)
-- **어댑터 선택**: 환경 변수 `UTILTOOLS_RPC_ADAPTER`(`eel` 기본, `webview2`)로 정한다. 서비스를 임포트하기 전에 정해야 한다. 알 수 없는 값은 `ValueError`.
+- **어댑터 선택**: 환경 변수 `UTILTOOLS_RPC_ADAPTER`(Task 19 이후 `webview2` 만, 비어 있으면 `webview2`, `eel` 은 `ValueError`)로 정한다. 서비스를 임포트하기 전에 정해야 한다. 알 수 없는 값은 `ValueError`.
 - **JS → Python**: `WebviewAdapter.build_api(*extra)` 가 `@rpc.expose` 함수 전체와 위젯 API(`EdgeWidgetApi`) 같은 추가 객체의 공개 메서드를 한 객체(`UnifiedApi`)로 합친다. 이 객체를 모든 창의 `js_api` 로 쓴다. 이름이 겹치면 `ValueError`. JSON 으로 만들 수 없는 반환값(날짜, set, bytes)은 문자열/목록/`null` 로 바꾼다.
 - **`/eel.js` = `eel_bridge.js`**: `core/http_server.py` 가 노출된 RPC 이름 목록(`window.__UT_RPC_NAMES`)을 앞에 붙여 서빙한다. 브리지는 로드 시점에 `eel.<fn>` 스텁을 만들어 `typeof eel.x === 'function'` 검사가 Eel 과 같게 동작하고, `eel.<fn>(...)()` 를 `pywebview.api.<fn>(...)` 로 바꾼다(준비될 때까지 대기, 콜백 형태 지원). `eel.expose` 와 `eel._exposed_functions` 는 Eel 과 같은 의미다. `module_loader.js` 의 `installEarlyEventBuffer()` 가 `_exposed_functions` 를 Proxy 로 바꿔도 브리지는 푸시마다 테이블을 다시 읽고 `name in table` 로 확인한 뒤 호출하므로 버퍼링과 재생이 그대로 동작한다. 계약 스캐너(`scripts/rpc_contract.py`)는 이 파일을 제외한다(eel 런타임 자체).
 - **Python → JS(`rpc.emit`)**: `PushDispatcher` 가 이벤트를 큐에 넣고 약 16ms 동안 모아 `window.__ut_dispatch([[name, args], ...])` 한 번으로 보낸다(스크립트당 최대 256KB, 넘으면 나눈다). 창마다 전송 스레드(`WindowSink`)가 따로 있어 느리거나 막힌 창이 다른 창과 호출자를 막지 않는다. 큐 상한(전체 10000건, 창별 2000개)을 넘으면 오래된 것부터 버린다.
@@ -207,7 +207,7 @@ env_isolation.bootstrap()
 - **테스트**: `tests/test_rpc_webview.py`(디스패처, 가짜 창), `tests/test_frontend_webview_bridge.py`(헤드리스 Chrome + 실제 HttpServer/브리지/어댑터, pywebview 만 가짜), `scripts/test_webview_adapter_functional.py`(실제 WebView2 창 2개: 메인과 위젯, 전송 중 메인 닫기).
 
 ### 1-15. 실행 모드, 창 수명, 단일 인스턴스 (`core/app_mode.py`, `core/window_manager.py`, `core/single_instance.py`)
-- **실행 모드**: `python main.py`(webview2, 기본, Task 18 에서 전환) / `python main.py --mode=eel`(Task 19 에서 제거 예정). `main.py` 는 다른 core/services 보다 먼저 `app_mode.select_mode()` 로 `UTILTOOLS_RPC_ADAPTER` 를 정하고, 로거/`rpc.init()`/`load_modules()` 는 `bootstrap()` 에서 그 뒤에 실행한다. webview2 모드에서는 `eel` 과 `gevent` 가 임포트되지 않는다(`tests/test_app_mode.py` 가 별도 프로세스로 확인). 재시작은 같은 argv 로 새 프로세스를 띄우므로 모드가 유지된다.
+- **실행 모드**: `python main.py`(webview2, 기본, Task 18 에서 전환) / `--mode=eel` 은 Task 19 에서 제거되어 `ModeError`(이유 안내)로 끝난다. `main.py` 는 다른 core/services 보다 먼저 `app_mode.select_mode()` 로 `UTILTOOLS_RPC_ADAPTER` 를 정하고, 로거/`rpc.init()`/`load_modules()` 는 `bootstrap()` 에서 그 뒤에 실행한다. webview2 모드에서는 `eel` 과 `gevent` 가 임포트되지 않는다(`tests/test_app_mode.py` 가 별도 프로세스로 확인). 재시작은 같은 argv 로 새 프로세스를 띄우므로 모드가 유지된다.
 - **webview2 시작 순서**: 서비스 init → `core/http_server.py`(포트: 마지막 포트 → `18760` 대역) → 위젯(설정 `enabled` 일 때) → 앵커(위젯이 없을 때) → 메인 창 → "창 열기" 리스너 → `webview.start(private_mode=False, storage_path=DATA_DIR/webview_profile)`.
 - **창 수명(`WindowManager`)**: 메인 창은 닫으면 파괴하고 `show_main()`(트레이, 위젯의 `open_main_window`, 두 번째 실행)이 다시 만든다. 이미 있으면 복원해서 앞으로 가져온다. 메인 창은 최대 1개다. 위젯 창이 앱 수명을 유지하고, 위젯이 꺼져 있거나 예기치 않게 닫히면 숨김 앵커 창(`UtilTools_LifetimeAnchor`)을 둔다. `private_mode=True` 와 `storage_path` 를 함께 쓰는 조합은 예외로 막는다.
 - **종료/재시작 순서(webview2)**: 메인/앵커/위젯 창 닫기 → 트레이 아이콘 정지 → HTTP 서버 정지(포트 반환) → push 디스패처 정지 → 서비스 종료, WAL 체크포인트, 세마포어 해제. 재시작으로 뜬 새 프로세스는 세마포어를 얻은 뒤에 창을 만들므로 기존 창과 겹치지 않고 같은 포트를 다시 쓴다.
@@ -238,12 +238,20 @@ env_isolation.bootstrap()
 
 ### 1-18. localStorage 이전 (Eel → webview2, `core/storage_migration.py`)
 - **이유**: localStorage 는 브라우저 프로필 안에 있어서(`data/browser_profile`, `data/webview_profile`) 모드를 바꾸면 보이지 않는다. 백엔드에 사본이 없는 값(JS 러너 코드, Markdown 내용, Mermaid 코드, 위젯 메모, 화면 배치, 캘린더 캐시 등, 약 40개 키)을 옮긴다. 키 목록을 고정하지 않고 origin 의 localStorage 전체를 옮긴다.
-- **내보내기(Eel 모드)**: `web/js/app.js` 가 시작 3초 뒤, 30초마다, 창이 가려지거나 닫힐 때 `export_local_storage(items, origin)` 을 부른다. 내용이 바뀌었을 때만 보낸다. `data/webview_migration/localstorage_export.json` 에 원자적으로 쓴다(값은 문자열만, 상한 50MB).
+- **내보내기(Eel 모드, Task 19 에서 제거)**: `web/js/app.js` 가 시작 3초 뒤, 30초마다, 창이 가려지거나 닫힐 때 `export_local_storage(items, origin)` 을 부른다. 내용이 바뀌었을 때만 보낸다. `data/webview_migration/localstorage_export.json` 에 원자적으로 쓴다(값은 문자열만, 상한 50MB).
 - **가져오기(webview2 모드)**: 스냅샷이 있고 아직 가져오지 않았으면 `core/http_server.py` 가 `/eel.js` 앞에 `window.__UT_LS_IMPORT` 를 붙인다(`<` 는 `\u003c` 로 이스케이프). 브리지는 앱 스크립트보다 먼저 실행되어 **비어 있는 키만** 채우고(이미 있는 값은 덮어쓰지 않음) `mark_local_storage_imported(applied, skipped)` 로 `localstorage_imported.json` 을 남긴다. 이후에는 붙이지 않는다.
 - **한계(릴리스 노트에 적는다)**: 이 버전의 Eel 모드를 한 번도 실행하지 않고 webview2 로 바로 바꾸면 옮길 데이터가 없다. 한 번 가져온 뒤 Eel 모드에서 바꾼 값은 다시 옮기지 않는다. webview2 → Eel 방향은 옮기지 않는다.
-- **테스트**: `tests/test_storage_migration.py`, `tests/test_frontend_storage_migration.py`(Eel 서버 + 헤드리스 Chrome 에서 실제 내보내기, 브리지에서 빈 키만 채우기/한 번만 가져오기/Markdown 뷰어 표시), `scripts/test_app_webview2_functional.py` 5단계(실제 WebView2 앱).
+- **테스트**: `tests/test_storage_migration.py`, `tests/test_frontend_storage_migration.py`(Task 19 이후 가져오기만: 브리지에서 빈 키만 채우기/한 번만 가져오기/Markdown 뷰어 표시), `scripts/test_app_webview2_functional.py` 5단계(실제 WebView2 앱).
 
 ---
+
+### 1-19. Eel 제거 (Task 19)
+- **제거**: `core/rpc_eel.py`, `main.py` 의 Eel 경로(Chrome/Edge 앱 창, `8000`~ 포트 탐색, `data/browser_profile`), `core/tray.py` 의 Eel 서버 스레드와 `start_options`, `--mode=eel`, `UTILTOOLS_RPC_ADAPTER=eel`, `UTILTOOLS_BROWSER_DEBUG_PORT`, Eel 모드의 localStorage 내보내기(`web/js/app.js`, `export_local_storage` RPC), 하니스 Eel 서버(`FrontendHarness(bridge=False)`, `UTILTOOLS_HARNESS_MODE`), `scripts/test_rpc_seam_functional.py`, requirements 의 `eel`, spec 의 `core.rpc_eel`/`bottle_websocket`/`engineio`.
+- **남긴 것**: JS 전역 이름 `eel`, `/eel.js` 경로, `web/js/eel_bridge.js`(모든 화면 코드가 `eel.<fn>(...)()` 로 부른다. 이름을 바꾸면 화면 코드 전체가 바뀌므로 범위 밖). `--mode=webview2` 인자(기존 바로가기·재시작 인자 호환). 이미 만들어진 localStorage 내보내기 파일의 가져오기. `bottle`(core/http_server.py 가 쓴다. 이전에는 eel 의존성으로 설치되었으므로 requirements 에 직접 적었다).
+- **패키징**: spec 의 `excludes` 에 `eel`, `gevent`, `geventwebsocket`, `bottle_websocket`, `greenlet`, `zope.event`, `zope.interface` 를 넣어 개발 환경에 남아 있어도 번들에 들어가지 않게 했다.
+- **사용자 데이터**: `data/browser_profile`(Eel 시절 Chrome 프로필)은 앱이 더 이상 쓰지 않는다. 자동으로 지우지 않는다.
+- **검증**: `tests/test_app_mode.py`(`--mode=eel` 은 `ModeError`, `eel`/`gevent` 미임포트), `tests/test_rpc_seam.py`·`tests/test_rpc_webview.py`(기본 어댑터 webview2, `eel` 거부). 회귀 매트릭스(`scripts/run_regression_matrix.py`)는 webview2 하나만 실행하고, 기능 매트릭스는 webview2 콘솔 오류를 모두 실패로 본다.
+
 
 ## 2. ⚡ 메모리 최적화 및 유휴 자원 자동 회수 엔진
 
@@ -350,7 +358,7 @@ stateDiagram-v2
 ```
 
 ### 8-1. pywebview 하이브리드 아키텍처 및 동적 리사이징 (`core/edge_widget.py`)
-- **Eel-pywebview 병렬 브리지**: Eel 메인 창과 pywebview 위젯 창이 동일한 백엔드 포트를 공유하며, `<script src="/eel.js"></script>`를 통해 24개 서비스의 RPC를 그대로 재사용합니다.
+- **WebView2 단일 브리지**(Task 19 이전에는 Eel-pywebview 병렬): 메인 창과 pywebview 위젯 창이 동일한 백엔드 포트를 공유하며, `<script src="/eel.js"></script>`를 통해 24개 서비스의 RPC를 그대로 재사용합니다.
 - **단일 HWND 생명주기 관리**: 창을 파괴하고 다시 생성하지 않고, 단일 OS 네이티브 창의 크기를 `resize(width, height, fix_point)`로 전환합니다.
 - **수직/수평 FixPoint 동적 앵커**:
   - 수평 앵커: 우측 엣지(`FixPoint.EAST`, 좌측으로 확장) / 좌측 엣지(`FixPoint.WEST`, 우측으로 확장).

@@ -70,17 +70,7 @@ def save_app_settings(settings_dict):
 
 
 @rpc.expose
-def export_local_storage(items, origin=""):
-    """Eel 모드: 브라우저 localStorage 스냅샷을 webview2 이전용으로 저장한다 (core/storage_migration.py)."""
-    from core import storage_migration
-    try:
-        return {"status": "success", **storage_migration.save_export(items, origin)}
-    except storage_migration.StorageMigrationError as e:
-        return {"status": "error", "message": str(e)}
-
-
-@rpc.expose
 def mark_local_storage_imported(applied=0, skipped=0):
-    """webview2 모드: 브리지가 Eel 스냅샷을 가져온 뒤 완료를 기록한다(다시 가져오지 않는다)."""
+    """브리지가 Eel 시절 localStorage 스냅샷을 가져온 뒤 완료를 기록한다(다시 가져오지 않는다)."""
     from core import storage_migration
     return {"status": "success", **storage_migration.mark_imported(applied, skipped)}

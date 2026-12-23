@@ -68,7 +68,7 @@ def get_bundle_dir() -> str:
 
 
 # 1. 애플리케이션 메타데이터
-APP_VERSION = "0.26.0"
+APP_VERSION = "0.27.0"
 
 # 2. 루트 경로 상수
 APP_DIR = get_app_dir()
@@ -93,8 +93,8 @@ WIDGET_CONFIG_PATH = os.path.join(DATA_DIR, "widget_config.json")
 STOCK_CONFIG_PATH = os.path.join(DATA_DIR, "stock_config.json")
 STOCK_MASTER_PATH = os.path.join(DATA_DIR, "stock_master.json")
 TELEGRAM_CONFIG_PATH = os.path.join(DATA_DIR, "telegram_config.json")   # 텔레그램 릴레이 URL/WS/토큰
-BROWSER_PROFILE_DIR = os.path.join(DATA_DIR, "browser_profile")
-WEBVIEW_PROFILE_DIR = os.path.join(DATA_DIR, "webview_profile")   # webview2 모드의 WebView2 사용자 데이터(localStorage, 쿠키, 캐시)
+WEBVIEW_PROFILE_DIR = os.path.join(DATA_DIR, "webview_profile")   # WebView2 사용자 데이터(localStorage, 쿠키, 캐시)
+# (Eel 모드의 Chrome 프로필 DATA_DIR/browser_profile 은 Task 19 에서 쓰지 않게 됐다. 기존 폴더는 지우지 않는다.)
 WHISPER_MODELS_DIR = os.path.join(DATA_DIR, "models", "whisper")
 DIARIZATION_MODELS_DIR = os.path.join(DATA_DIR, "models", "diarization")
 AUDIO_DIR = os.path.join(DATA_DIR, "audio")

@@ -1,12 +1,10 @@
 """
-core/app_mode.py - 실행 모드(--mode=eel|webview2) 선택
+core/app_mode.py - 실행 모드 확인
 
-main.py 가 다른 core/services 모듈보다 먼저 호출한다. RPC 어댑터는 처음 rpc.expose 가 불릴 때(서비스 임포트 시) 정해지므로,
-그 전에 UTILTOOLS_RPC_ADAPTER 를 설정해야 webview2 모드에서 eel 이 임포트되지 않는다.
-이 모듈은 표준 라이브러리만 임포트한다.
-
-우선순위: 명령행 --mode → 환경 변수 UTILTOOLS_RPC_ADAPTER → 기본값 webview2(Task 18 에서 전환, Eel 은 --mode=eel 로 Task 19 까지 남긴다).
-재시작(restart_app)은 같은 argv 와 환경으로 새 프로세스를 띄우므로 모드가 유지된다.
+실행 모드는 webview2 하나다(Eel 모드는 Task 19 에서 제거). 이 모듈은 기존 바로가기/재시작 인자 호환을 위해 남겨 둔다.
+  - `--mode=webview2` 와 `UTILTOOLS_RPC_ADAPTER=webview2` 는 그대로 받는다.
+  - `--mode=eel` 등 다른 값은 ModeError(무엇이 바뀌었는지 알려 준다).
+main.py 가 다른 core/services 모듈보다 먼저 호출해 UTILTOOLS_RPC_ADAPTER 를 정한다. 표준 라이브러리만 임포트한다.
 """
 from __future__ import annotations
 
@@ -14,8 +12,9 @@ import os
 from typing import Optional, Sequence
 
 ENV_ADAPTER = "UTILTOOLS_RPC_ADAPTER"   # core.rpc.ADAPTER_ENV 와 같은 이름(여기서 core.rpc 를 임포트하지 않으려고 중복 정의)
-MODES = ("eel", "webview2")
+MODES = ("webview2",)
 DEFAULT_MODE = "webview2"
+REMOVED_MODES = {"eel": "Eel 모드는 제거되었습니다. --mode 인자 없이 실행하세요."}
 
 
 class ModeError(ValueError):
@@ -24,8 +23,10 @@ class ModeError(ValueError):
 
 def _normalize(value: str, source: str) -> str:
     mode = (value or "").strip().lower()
+    if mode in REMOVED_MODES:
+        raise ModeError(f"{source}={value!r}: {REMOVED_MODES[mode]}")
     if mode not in MODES:
-        raise ModeError(f"{source} 값은 {'|'.join(MODES)} 중 하나여야 합니다: {value!r}")
+        raise ModeError(f"{source} 값은 {'|'.join(MODES)} 여야 합니다: {value!r}")
     return mode
 
 
@@ -37,7 +38,7 @@ def parse_mode(argv: Sequence[str], environ: Optional[dict] = None) -> str:
             return _normalize(arg.split("=", 1)[1], "--mode")
         if arg == "--mode":
             if index + 1 >= len(args):
-                raise ModeError("--mode 다음에 값이 필요합니다 (eel|webview2)")
+                raise ModeError("--mode 다음에 값이 필요합니다 (webview2)")
             return _normalize(args[index + 1], "--mode")
     env_value = environ.get(ENV_ADAPTER, "")
     if env_value.strip():

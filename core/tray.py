@@ -5,8 +5,7 @@ import os
 import threading
 from PIL import Image, ImageDraw
 import pystray
-from core import rpc
-from core.paths import ICON_PATH, BUNDLE_DIR, BROWSER_PROFILE_DIR
+from core.paths import ICON_PATH, BUNDLE_DIR
 
 
 _tray_instance = None
@@ -45,28 +44,15 @@ def build_handle_size_menu_items(make_action, is_checked):
 
 
 class TrayManager:
-    def __init__(self, base_dir=None, start_options=None, on_exit=None, edge_manager=None, window_manager=None):
+    def __init__(self, base_dir=None, on_exit=None, edge_manager=None, window_manager=None):
         global _tray_instance
         _tray_instance = self
         self.base_dir = base_dir or BUNDLE_DIR
-        self.start_options = start_options or {}
         self.on_exit = on_exit
         self.edge_manager = edge_manager
-        self.window_manager = window_manager   # webview2 모드: core.window_manager.WindowManager. Eel 모드는 None
+        self.window_manager = window_manager   # core.window_manager.WindowManager
         self.ico_file = ICON_PATH
         self.tray_icon = None
-
-        # 사용자 기본 브라우저 프로파일 간섭 방지: 격리된 앱 전용 프로파일 디렉토리 강제
-        try:
-            os.makedirs(BROWSER_PROFILE_DIR, exist_ok=True)
-        except Exception:
-            pass
-
-        cmdline_args = self.start_options.setdefault('cmdline_args', [])
-        if not any(arg.startswith('--user-data-dir=') for arg in cmdline_args):
-            cmdline_args.insert(0, f'--user-data-dir={BROWSER_PROFILE_DIR}')
-        if '--no-first-run' not in cmdline_args:
-            cmdline_args.append('--no-first-run')
 
     def get_tray_image(self):
         """트레이 아이콘 이미지 로드 (utiltools.ico 우선 -> 실패 시 기본 이미지 생성)"""
@@ -86,17 +72,13 @@ class TrayManager:
         return img
 
     def open_or_show_window(self):
-        """메인 창 열기/앞으로 가져오기. webview2 모드는 WindowManager, Eel 모드는 rpc.show 로 브라우저 창을 연다."""
-        if self.window_manager is not None:
-            try:
-                self.window_manager.show_main()
-            except Exception as e:
-                print(f"[TrayManager] 메인 창 열기 실패: {e}")
+        """메인 창 열기/앞으로 가져오기 (WindowManager)."""
+        if self.window_manager is None:
             return
         try:
-            rpc.show('index.html')
-        except Exception:
-            pass
+            self.window_manager.show_main()
+        except Exception as e:
+            print(f"[TrayManager] 메인 창 열기 실패: {e}")
 
     def on_tray_show(self, icon, item):
         """트레이 메뉴: 창 열기"""
@@ -120,22 +102,9 @@ class TrayManager:
             except Exception as e:
                 print(f"[TrayManager] on_exit callback exception: {e}")
 
-    def run_eel_server(self):
-        """프론트엔드 서버 구동 (core.rpc 어댑터가 브라우저 대체 순서를 처리)"""
-        try:
-            rpc.start('index.html', **self.start_options)
-        except Exception as e:
-            print(f"프론트엔드 서버 종료/오류: {e}")
-
     def start(self):
-        """서버 스레드 및 트레이 아이콘 메시지 루프를 백그라운드로 비차단 시작"""
-        # 1. Eel 서버를 백그라운드 스레드에서 시작
-        # webview2 모드는 core/http_server.py 를 main.py 가 시작한다
-        if self.window_manager is None:
-            eel_thread = threading.Thread(target=self.run_eel_server, name="EelServerThread", daemon=True)
-            eel_thread.start()
-
-        # 2. 시스템 트레이 메뉴 구성
+        """트레이 아이콘 메시지 루프를 백그라운드로 비차단 시작 (HTTP 서버는 main.py 가 시작한다)"""
+        # 1. 시스템 트레이 메뉴 구성
         def _get_edge_mgr():
             if self.edge_manager:
                 return self.edge_manager
@@ -175,6 +144,6 @@ class TrayManager:
             menu=menu
         )
 
-        # 3. 백그라운드 스레드에서 트레이 아이콘 메시지 루프 실행 (Non-blocking)
+        # 2. 백그라운드 스레드에서 트레이 아이콘 메시지 루프 실행 (Non-blocking)
         self.tray_thread = threading.Thread(target=self.tray_icon.run, name="PystrayLoopThread", daemon=True)
         self.tray_thread.start()

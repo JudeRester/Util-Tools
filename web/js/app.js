@@ -29,43 +29,6 @@ async function getHttpSessionToken() {
     return _httpSessionToken;
 }
 
-// Eel 모드 → webview2 이전용 localStorage 내보내기 (core/storage_migration.py).
-// webview2 모드(브리지)에서는 하지 않는다. 내용이 바뀌었을 때만 보낸다.
-const LOCAL_STORAGE_EXPORT_INTERVAL_MS = 30000;
-let _lastLocalStorageExport = null;
-function snapshotLocalStorage() {
-    const items = {};
-    for (let i = 0; i < window.localStorage.length; i++) {
-        const key = window.localStorage.key(i);
-        if (key !== null) items[key] = window.localStorage.getItem(key);
-    }
-    return items;
-}
-async function exportLocalStorageForMigration() {
-    if (!window.eel || window.eel.__isBridge || typeof eel.export_local_storage !== 'function') return null;
-    try {
-        const items = snapshotLocalStorage();
-        const serialized = JSON.stringify(items);
-        if (serialized === _lastLocalStorageExport) return null;
-        const res = await eel.export_local_storage(items, location.origin)();
-        if (res && res.status === 'success') _lastLocalStorageExport = serialized;
-        return res;
-    } catch (err) {
-        console.warn('localStorage 내보내기 실패:', err);
-        return null;
-    }
-}
-function startLocalStorageExport() {
-    if (!window.eel || window.eel.__isBridge) return;
-    setTimeout(exportLocalStorageForMigration, 3000);
-    setInterval(exportLocalStorageForMigration, LOCAL_STORAGE_EXPORT_INTERVAL_MS);
-    document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'hidden') exportLocalStorageForMigration();
-    });
-    window.addEventListener('pagehide', () => { exportLocalStorageForMigration(); });
-}
-document.addEventListener('DOMContentLoaded', startLocalStorageExport);
-
 function escapeJsString(str) {
     if (!str) return '';
     return String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'");

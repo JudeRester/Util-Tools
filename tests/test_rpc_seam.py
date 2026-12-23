@@ -1,24 +1,22 @@
 """
 tests/test_rpc_seam.py
-core.rpc 이음새와 Eel 어댑터(core.rpc_eel) 단위 테스트.
+core.rpc 이음새 단위 테스트(가짜 어댑터).
 
 핵심 검증:
 - rpc.expose / rpc.http_route / rpc.emit 의 레지스트리 및 어댑터 위임 동작
-- Eel 어댑터의 emit 은 연결된 클라이언트가 없어도 블로킹하지 않고, JS 응답을 Eel 내부 저장소에 남기지 않는다
+- 기본 어댑터는 WebviewAdapter 이고, Eel 어댑터 값은 거부한다(Task 19 에서 Eel 제거)
+WebviewAdapter 자체의 emit/디스패처 동작은 tests/test_rpc_webview.py 가 검증한다.
 """
-import json
+import os
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
-from unittest import mock
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT_DIR))
 
 import bottle  # noqa: E402
-import eel  # noqa: E402
 
 import os as _os
 import sys as _sys
@@ -26,7 +24,6 @@ _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abs
 import env_isolation  # core/services 임포트보다 먼저 호출: 실제 data/app.db 보호
 env_isolation.bootstrap()
 from core import rpc  # noqa: E402
-from core.rpc_eel import EelAdapter  # noqa: E402
 
 
 class FakeAdapter(rpc.RpcAdapter):
@@ -214,129 +211,40 @@ class TestHttpRoute(_RpcStateMixin, unittest.TestCase):
             self.assertEqual(missing.status_code, 404)
 
 
-class _FakeWebSocket:
-    def __init__(self):
-        self.sent = []
-
-    def send(self, message):
-        self.sent.append(message)
-
-
-class TestEelAdapterEmit(unittest.TestCase):
-    """실제 eel 모듈 상태를 사용해 emit 의 비블로킹/무누수 동작을 검증한다."""
-
-    PUSH_NAME = "on_rpc_seam_test"
-
-    def setUp(self):
-        self.adapter = EelAdapter()
-        self._saved_ws = list(eel._websockets)
-        self._saved_timeout = eel._js_result_timeout
-        self._cb_before = dict(eel._call_return_callbacks)
-        self._val_before = dict(eel._call_return_values)
-        eel._websockets.clear()
-        eel._import_js_function(self.PUSH_NAME)  # JS 핸들러가 등록된 상태를 재현
-
-    def tearDown(self):
-        eel._websockets[:] = self._saved_ws
-        eel._js_result_timeout = self._saved_timeout
-        eel._call_return_callbacks.clear()
-        eel._call_return_callbacks.update(self._cb_before)
-        eel._call_return_values.clear()
-        eel._call_return_values.update(self._val_before)
-        if hasattr(eel, self.PUSH_NAME):
-            delattr(eel, self.PUSH_NAME)
-
-    def test_unknown_handler_returns_false(self):
-        self.assertFalse(self.adapter.emit("on_rpc_seam_unknown", (1,)))
-
-    def test_without_client_emit_does_not_block(self):
-        eel._js_result_timeout = 300  # ms. 기본값 10000ms 를 줄여 기존 동작과의 차이를 짧게 측정
-
-        # 기존 방식: 반환 함수를 호출하면 JS 응답을 기다리느라 timeout 만큼 붙잡힌다
-        t0 = time.perf_counter()
-        getattr(eel, self.PUSH_NAME)(1)()
-        legacy_elapsed = time.perf_counter() - t0
-        self.assertGreaterEqual(legacy_elapsed, 0.2)
-
-        # rpc.emit 경로: 즉시 반환
-        t0 = time.perf_counter()
-        delivered = self.adapter.emit(self.PUSH_NAME, (1,))
-        elapsed = time.perf_counter() - t0
-        self.assertFalse(delivered)
-        self.assertLess(elapsed, 0.1)
-
-    def test_without_client_leaves_no_pending_state(self):
-        self.adapter.emit(self.PUSH_NAME, (1,))
-        self.assertEqual(eel._call_return_callbacks, self._cb_before)
-        self.assertEqual(eel._call_return_values, self._val_before)
-
-    def test_with_client_sends_and_consumes_reply(self):
-        ws = _FakeWebSocket()
-        eel._websockets.append(("index.html", ws))
-
-        self.assertTrue(self.adapter.emit(self.PUSH_NAME, ("a", 2)))
-        self.assertEqual(len(ws.sent), 1)
-        call = json.loads(ws.sent[0])
-        self.assertEqual((call["name"], call["args"]), (self.PUSH_NAME, ["a", 2]))
-
-        # 응답 콜백이 1건 등록되고, JS 응답이 오면 소비되어 Eel 저장소에 남지 않는다
-        self.assertEqual(len(eel._call_return_callbacks), len(self._cb_before) + 1)
-        eel._process_message({"return": call["call"], "status": "ok", "value": None}, ws)
-        self.assertEqual(eel._call_return_callbacks, self._cb_before)
-        self.assertEqual(eel._call_return_values, self._val_before)
-
-    def test_error_reply_is_consumed_without_error_callback(self):
-        ws = _FakeWebSocket()
-        eel._websockets.append(("index.html", ws))
-        self.adapter.emit(self.PUSH_NAME, (1,))
-        call = json.loads(ws.sent[0])
-        eel._process_message({"return": call["call"], "status": "error", "error": {}}, ws)
-        self.assertEqual(eel._call_return_callbacks, self._cb_before)
-
-    def test_expose_registers_under_given_name(self):
-        def sample():
-            return 7
-
-        try:
-            self.adapter.expose("rpc_seam_sample", sample)
-            self.assertIs(eel._exposed_functions["rpc_seam_sample"], sample)
-        finally:
-            eel._exposed_functions.pop("rpc_seam_sample", None)
-
-    def test_http_route_delegates_to_bottle_with_method_list(self):
-        def handler():
-            pass
-
-        with mock.patch.object(eel.btl, "route", return_value=lambda f: f) as route:
-            result = self.adapter.http_route("/x/<id>", ["POST", "OPTIONS"], {})(handler)
-        route.assert_called_once_with("/x/<id>", method=["POST", "OPTIONS"])
-        self.assertIs(result, handler)
-
-    def test_start_falls_back_edge_then_default(self):
-        calls = []
-
-        def fake_start(page, **options):
-            calls.append(options.get("mode"))
-            if options.get("mode") in ("chrome", "edge"):
-                raise EnvironmentError("no browser")
-
-        with mock.patch.object(eel, "start", side_effect=fake_start):
-            self.adapter.start("index.html", mode="chrome", port=0)
-        self.assertEqual(calls, ["chrome", "edge", "default"])
-
-
 class TestDefaultAdapter(unittest.TestCase):
-    def test_default_adapter_is_eel(self):
-        saved = (dict(rpc._exposed), list(rpc._http_routes), rpc._adapter)
-        try:
-            rpc._reset_state_for_tests(None)
-            self.assertEqual(rpc.adapter_name(), "eel")
-            self.assertIsInstance(rpc.get_adapter(), EelAdapter)
-        finally:
-            exposed, routes, adapter = saved
-            rpc._reset_state_for_tests(adapter)
-            rpc._exposed.update(exposed)
-            rpc._http_routes.extend(routes)
+    def setUp(self):
+        self._saved = (dict(rpc._exposed), list(rpc._http_routes), rpc._adapter, os.environ.get(rpc.ADAPTER_ENV))
+        self.addCleanup(self._restore)
+
+    def _restore(self):
+        exposed, routes, adapter, env = self._saved
+        rpc._reset_state_for_tests(adapter)
+        rpc._exposed.update(exposed)
+        rpc._http_routes.extend(routes)
+        if env is None:
+            os.environ.pop(rpc.ADAPTER_ENV, None)
+        else:
+            os.environ[rpc.ADAPTER_ENV] = env
+
+    def test_default_adapter_is_webview2(self):
+        from core.rpc_webview import WebviewAdapter
+        for value in (None, "", "webview2", " WebView2 "):
+            with self.subTest(value=value):
+                if value is None:
+                    os.environ.pop(rpc.ADAPTER_ENV, None)
+                else:
+                    os.environ[rpc.ADAPTER_ENV] = value
+                rpc._reset_state_for_tests(None)
+                self.assertEqual(rpc.adapter_name(), "webview2")
+                self.assertIsInstance(rpc.get_adapter(), WebviewAdapter)
+                rpc.get_adapter().dispatcher.stop()
+
+    def test_eel_adapter_value_is_rejected(self):
+        os.environ[rpc.ADAPTER_ENV] = "eel"
+        rpc._reset_state_for_tests(None)
+        with self.assertRaises(ValueError):
+            rpc.get_adapter()
+        self.assertNotIn("core.rpc_eel", sys.modules)
 
 
 if __name__ == "__main__":

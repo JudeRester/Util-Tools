@@ -1,6 +1,6 @@
 # 🛠️ Util-Tools Workspace Guidelines & Code Integrity Rules
 
-본 프로젝트는 Python Eel, SQLite 중앙 DB, 로컬 AI 딥러닝 검색 엔진 기반의 모던 데스크톱 유틸리티 애플리케이션입니다.
+본 프로젝트는 Python + pywebview(WebView2), SQLite 중앙 DB, 로컬 AI 딥러닝 검색 엔진 기반의 모던 데스크톱 유틸리티 애플리케이션입니다.
 
 ## 🚨 필수 개발 및 변경 규정 (Mandatory Guidelines)
 

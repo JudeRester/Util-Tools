@@ -287,6 +287,7 @@ PC 는 사용자가 누를 때만 호출한다(자동 로딩 없음).
 - `next_offset` 은 다음 페이지를 받을 때 그대로 넘기는 값이다. 더 없으면 `null`.
 - 정렬: 고정(`pinned`) 토픽 먼저, 그다음 마지막 메시지 시각 내림차순.
 - `general`: "General" 토픽이면 `true`. General 의 `topic_id` 는 서버가 텔레그램에서 받은 값을 그대로 준다(PC 는 1 이라고 가정하지 않는다).
+  - **General 은 목록에 없을 수 있다.** 텔레그램이 General 을 삭제 상태(`ForumTopicDeleted(id=1)`)로 돌려주는 봇이 있다(실측, 서버 커밋 1b1bc20 확인). 서버는 그대로 빼고 보내며, PC 는 General 이 있다고 가정하지 않는다.
 - `title`: 제목이 없는 토픽(`title_missing`)은 첫 메시지 일부 또는 `"새 스레드"` 로 채운다(서버 재량, 빈 문자열 금지).
 - `icon_emoji`: 기본 아이콘 세트의 이모지 문자로 바꿀 수 있으면 그 문자, 아니면 `null`. 커스텀 이모지 이미지는 v1.2 범위 밖이다.
 - `icon_color`: 정수 RGB(`0xRRGGBB`). 없으면 `0`.
@@ -304,7 +305,7 @@ PC 는 사용자가 누를 때만 호출한다(자동 로딩 없음).
              "unread": 0, "icon_emoji": null, "icon_color": 0, "last_message": null },
   "message": { "id": 470, "text": "첫 메시지", "date": 1734400500, "out": true, "topic_id": 133 } }
 ```
-- 서버는 `messages.createForumTopic`(`title_missing` 은 title 이 비었을 때) 후 그 토픽으로 `text` 를 보낸다.
+- 서버는 `messages.createForumTopic` 후 그 토픽으로 `text` 를 보낸다. `title` 이 비면 첫 메시지 앞 40자(없으면 `"새 스레드"`)를 임시 제목으로 채우고 `title_missing=true` 를 함께 보낸다(빈 제목은 텔레그램이 `TOPIC_TITLE_EMPTY` 로 거부, 서버 커밋 1b1bc20 에서 수정). `title` 이 128자를 넘으면 `400 bad_request`.
 - `text` 가 비거나 공백뿐이면 `400 bad_request`(토픽을 만들지 않는다).
 - 봇이 사용자 토픽 생성을 막았으면 `403 topic_create_forbidden`. 스레드 모드가 아니면 `404 topic_not_found`.
 - 토픽은 만들어졌는데 메시지 전송이 실패하면 `ok: false` 와 함께 `"topic"` 을 그대로 넣어 준다(PC 가 빈 토픽을 보여 줄 수 있게).

@@ -1,17 +1,15 @@
 """
-core/storage_migration.py - Eel(Chrome 프로필) → webview2(WebView2 프로필) localStorage 이전
+core/storage_migration.py - Eel(Chrome 프로필) → webview2(WebView2 프로필) localStorage 이전 (가져오기만 남음)
 
-localStorage 는 브라우저 프로필 안에 있어서(BROWSER_PROFILE_DIR, WEBVIEW_PROFILE_DIR) 모드를 바꾸면 보이지 않는다.
-백엔드에 사본이 없는 값(JS 러너 코드, Markdown 내용, Mermaid 코드, 위젯 메모, 화면 배치 등)을 옮기기 위해:
+Eel 모드는 Task 19 에서 제거했다. 내보내기(Eel 모드의 web/js/app.js 와 export_local_storage RPC)도 함께 없앴고,
+이 모듈은 이미 만들어진 내보내기 파일을 webview2 프로필로 한 번 가져오는 쪽만 맡는다.
 
-  1. Eel 모드: web/js/app.js 가 시작할 때와 창이 가려질 때 localStorage 전체를 export_local_storage() 로 보낸다.
-     DATA_DIR/webview_migration/localstorage_export.json 에 원자적으로 쓴다.
-  2. webview2 모드: 내보낸 파일이 있고 아직 가져오지 않았으면 core/http_server.py 가 /eel.js(브리지) 앞에
-     window.__UT_LS_IMPORT 를 붙인다. 브리지는 앱 코드보다 먼저 실행되어 비어 있는 키만 채우고(이미 있는 값은 덮어쓰지 않는다)
-     mark_local_storage_imported() 로 완료를 기록한다. 이후에는 붙이지 않는다.
+  - DATA_DIR/webview_migration/localstorage_export.json 이 있고 아직 가져오지 않았으면 core/http_server.py 가 /eel.js(브리지) 앞에
+    window.__UT_LS_IMPORT 를 붙인다. 브리지는 앱 코드보다 먼저 실행되어 비어 있는 키만 채우고(이미 있는 값은 덮어쓰지 않는다)
+    mark_local_storage_imported() 로 완료를 기록한다. 이후에는 붙이지 않는다.
+  - save_export() 는 테스트와 수동 복구용으로 남겨 둔다.
 
-한계: 이 버전의 Eel 모드를 한 번도 실행하지 않고 webview2 로 바로 바꾸면 옮길 데이터가 없다. 가져온 뒤 Eel 모드에서 바꾼 값은
-다시 옮기지 않는다(한 번만 가져온다). 릴리스 노트에 적는다.
+한계: Eel 모드에서 내보낸 적이 없으면 옮길 데이터가 없다(이전 Chrome 프로필 data/browser_profile 은 앱이 더 이상 읽지 않는다).
 """
 from __future__ import annotations
 

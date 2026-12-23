@@ -1,17 +1,15 @@
 """
 scripts/test_app_module_matrix.py
-실제 앱을 Eel 모드와 webview2 모드로 각각 띄워 모든 기능 탭(과 위젯 탭)을 열고 결과를 비교한다(회귀 매트릭스).
+실제 앱(webview2)을 띄워 모든 기능 탭(과 위젯 탭)을 열고 결과를 기록한다(회귀 매트릭스).
+Eel 모드와의 비교는 Task 19(Eel 제거)로 없어졌다. 이제 webview2 에서 생긴 콘솔 오류는 모두 실패로 본다.
 
-  python scripts/test_app_module_matrix.py                 # 두 모드
-  python scripts/test_app_module_matrix.py --mode webview2 # 한 모드만
+  python scripts/test_app_module_matrix.py
   python scripts/test_app_module_matrix.py --out docs/plans/regression_matrix_app.md
 
 탭마다 확인: 패널이 활성화됨, 모듈 스크립트가 로드됨(AppModules 상태), 그동안 생긴 브라우저 콘솔 오류/예외.
-모드 전체: get_modules 로 모듈 22개가 실패 없이 로드됨, 앱 로그 Traceback.
-판정: webview2 에서만 생긴 콘솔 오류가 있으면 회귀(실패). 두 모드에 똑같이 있는 오류는 기존 동작으로 기록만 한다.
+전체: get_modules 로 받은 모듈 중 실패(failed)가 없음(기본값으로 꺼진 옵트인 모듈은 disabled 로 둔다), 앱 로그 Traceback.
 
-격리: 임시 APP_DIR, 별도 인스턴스 이름. 원격 디버깅(CDP)은 테스트 모드에서만 열린다
-(Eel 의 Chrome: UTILTOOLS_BROWSER_DEBUG_PORT, WebView2: UTILTOOLS_WEBVIEW_DEBUG_PORT).
+격리: 임시 APP_DIR, 별도 인스턴스 이름. 원격 디버깅(CDP)은 테스트 모드에서만 열린다(UTILTOOLS_WEBVIEW_DEBUG_PORT).
 종료 코드 0 통과, 1 실패. 마지막 줄 `RESULT {json}`.
 """
 import argparse
@@ -118,18 +116,13 @@ def normalize(error):
 
 
 def run_mode(mode):
-    port, widget_port = e2e.free_port(), e2e.free_port()
+    port = widget_port = e2e.free_port()
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
     env.pop("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", None)
-    if mode == "eel":
-        env["UTILTOOLS_BROWSER_DEBUG_PORT"] = str(port)
-        env["UTILTOOLS_WEBVIEW_DEBUG_PORT"] = str(widget_port)
-    else:
-        env["UTILTOOLS_WEBVIEW_DEBUG_PORT"] = str(port)
-        widget_port = port
+    env["UTILTOOLS_WEBVIEW_DEBUG_PORT"] = str(port)
     log_path = os.path.join(e2e.APP_DIR, f"matrix_{mode}.log")
     log = open(log_path, "w", encoding="utf-8")
-    proc = subprocess.Popen([sys.executable, os.path.join(ROOT, "main.py"), f"--mode={mode}"], cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
+    proc = subprocess.Popen([sys.executable, os.path.join(ROOT, "main.py")], cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
     e2e.known_pids.add(proc.pid)
     e2e.procs.append(proc)
     e2e.logs.append(log_path)
@@ -193,11 +186,11 @@ def compare(reports):
     eel, wv = reports.get("eel"), reports.get("webview2")
     rows, failures = [], []
     for r in reports.values():
-        failed = [m for m, s in (r["modules"] or {}).items() if s != "enabled"]
+        failed = [m for m, s in (r["modules"] or {}).items() if s == "failed"]
         if r["modules"] is None:
             failures.append(f"[{r['mode']}] 모듈 목록을 받지 못함: {r['problems']}")
         elif failed:
-            failures.append(f"[{r['mode']}] 활성이 아닌 모듈: {failed}")
+            failures.append(f"[{r['mode']}] 로드에 실패한 모듈: {failed}")
         if not r.get("self_check_captured"):
             failures.append(f"[{r['mode']}] 콘솔 오류 수집 자기 확인 실패")
         expected = "bridge" if r["mode"] == "webview2" else "eel.js"
@@ -225,6 +218,7 @@ def compare(reports):
                     failures.append(f"[webview2] {kind} '{name}' 에서만 생긴 오류: {new_in_wv}")
             elif wv and cells.get("webview2") and cells["webview2"]["errors"] and not eel:
                 new_in_wv = cells["webview2"]["errors"]
+                failures.append(f"[webview2] {kind} '{name}' 콘솔 오류: {new_in_wv}")
             rows.append((kind, name, cells, new_in_wv))
     return rows, failures
 
@@ -264,10 +258,10 @@ def to_markdown(reports, rows, failures):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=["eel", "webview2", "both"], default="both")
+    parser.add_argument("--mode", choices=["webview2"], default="webview2")   # 이전 호출 호환용(Eel 제거)
     parser.add_argument("--out", default=None)
     args = parser.parse_args()
-    modes = ["eel", "webview2"] if args.mode == "both" else [args.mode]
+    modes = ["webview2"]
     reports = {}
     try:
         for mode in modes:

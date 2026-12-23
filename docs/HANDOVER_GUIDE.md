@@ -24,8 +24,8 @@ Util-Tools는 검은색 콘솔 창 없이 Windows 작업표시줄 시스템 트�
 ```mermaid
 flowchart TD
     Tray["Windows 시스템 트레이 (pystray)"] <--> Core["코어 런타임 (main.py / run.pyw)"]
-    Core <--> Eel["Python Eel (WebSocket 브리지)"]
-    Eel <--> WebUI["프론트엔드 UI (Vanilla JS, CSS3 Dark)"]
+    Core <--> Bridge["core/rpc_webview.py + web/js/eel_bridge.js (pywebview js_api)"]
+    Bridge <--> WebUI["프론트엔드 UI (Vanilla JS, CSS3 Dark, WebView2)"]
     Core <--> EdgeWidget["엣지 퀵 위젯 (pywebview + FullscreenGuard)"]
     
     subgraph BackendServices ["백엔드 서비스 레이어 (services/ - 24종)"]
@@ -46,7 +46,7 @@ flowchart TD
 
 ### 주요 기술 스택 & 라이선스
 - **License**: [MIT License](../LICENSE) (상업적 이용, 수정, 배포 자유)
-- **Backend**: Python 3.10+, [Eel](https://github.com/python-eel/Eel) (Python-JS 브리지), `pystray` (시스템 트레이), `pywebview` / `pythonnet` (엣지 퀵 위젯), `websocket-client` (Toss/Relay 실시간 스트리밍), `Pillow` (이미지 처리)
+- **Backend**: Python 3.10+, `pywebview`(WebView2) + `core/rpc_webview.py`(Python-JS 브리지, JS 전역 이름은 호환을 위해 `eel` 유지), `bottle`(core/http_server.py 정적 파일·HTTP 라우트), `pystray` (시스템 트레이), `pywebview` / `pythonnet` (엣지 퀵 위젯), `websocket-client` (Toss/Relay 실시간 스트리밍), `Pillow` (이미지 처리)
 - **Database**: SQLite 3 (WAL 모드, `data/app.db`, 21개 사용자 정의 테이블 / `sqlite_sequence` 포함 22개 테이블), `services/db_service.py`를 통한 원자적 트랜잭션 관리
 - **Stock & FX Streaming**: `services/stock_service.py`, Toss Open API OAuth2 + WebSocket/REST Fail-Safe, Naver/Yahoo 전일 정규장 종가 병합, 5단계 단타(EMA5/20)·스윙(MA5/20) 추세 연산 및 개인 Relay 서버 모드(`local`/`relay`)
 - **Email & IMAP**: `services/imap_service.py` (`imaplib` IMAP4_SSL), 앱 비밀번호 / Google OAuth 2.0 (`XOAUTH2`) 루프백 인증, 백그라운드 폴링, HTML 외부 이미지/트래킹 픽셀 차단 가드
@@ -88,7 +88,6 @@ pip install -r requirements.txt
 - **[개발/디버깅 모드]** (콘솔 로그 실시간 확인):
   ```powershell
   python main.py                 # webview2 모드(기본)
-python main.py --mode=eel      # Eel 모드(제거 예정, Task 19)
   ```
 - **[실제 운영/트레이 상주 모드]** (검은색 콘솔 창 없이 백그라운드 구동):
   ```powershell
@@ -107,7 +106,7 @@ python main.py --mode=eel      # Eel 모드(제거 예정, Task 19)
 ### 2) 중앙 경로 관리 원칙 (`core/paths.py`)
 - 모든 파일 및 디렉토리 참조는 반드시 [`core/paths.py`](../core/paths.py)에 정의된 표준 상수를 사용해야 합니다.
 - **절대 개별 모듈에서 `os.path.dirname(__file__)`이나 상대 경로를 하드코딩해서는 안 됩니다.**
-  - `APP_DIR`: 프로젝트 루트 디렉토리 (`APP_VERSION = "0.26.0"`)
+  - `APP_DIR`: 프로젝트 루트 디렉토리 (`APP_VERSION = "0.27.0"`)
   - `DATA_DIR`: 영속 데이터 보관 디렉토리 (`data`)
   - `DB_PATH`: 중앙 SQLite 데이터베이스 파일 (`data/app.db`)
   - `STOCK_CONFIG_PATH` / `STOCK_MASTER_PATH`: 주식/환율 설정 및 상장 종목 마스터 캐시 (`data/stock_*.json`)
@@ -117,14 +116,14 @@ python main.py --mode=eel      # Eel 모드(제거 예정, Task 19)
   - `EMAILS_DIR`: EML 원본 파일 보관소 (`emails`)
 
 ### 3) 독립 브라우저 프로파일 격리 (`data/browser_profile`)
-- Eel 구동 시 사용자의 일반 Chrome 브라우저 프로파일과 충돌하지 않도록, `data/browser_profile`에 독립된 사용자 데이터 디렉토리를 격리 생성하여 실행합니다.
+- WebView2 사용자 데이터(localStorage, 쿠키, 캐시)는 `data/webview_profile`(`core.paths.WEBVIEW_PROFILE_DIR`)에 둡니다. Eel 시절의 `data/browser_profile` 은 더 이상 쓰지 않습니다(Task 19).
 
 ### 4) 웹 UI 기반 백엔드 전원 제어 (Hot Reload & Shutdown)
 - 파이썬 코드 수정 시 트레이 우클릭을 거치지 않고 웹 화면 상단의 **`[🔄 재시작]`** 버튼을 누르면 0.5초 내에 현재 프로세스를 정상 종료하고 신규 프로세스를 띄웁니다.
 - **`[🚪 종료]`** 버튼 클릭 시 트레이 아이콘 및 백엔드 프로세스가 종료됩니다.
 
 ### 5) 데스크톱 엣지 퀵 위젯, 주식/환율 스트리밍 & FullscreenGuard (pywebview 하이브리드)
-- **Eel-pywebview 병렬 브리지**: Eel 메인 창과 pywebview 위젯 창(`core/edge_widget.py`)이 동일한 백엔드 포트를 공유하여 24개 서비스의 RPC를 그대로 재사용합니다.
+- **단일 WebView2 브리지**: 메인 창과 pywebview 위젯 창(`core/edge_widget.py`)이 같은 HTTP 서버 포트와 js_api 를 공유하여 24개 서비스의 RPC를 그대로 재사용합니다.
 - **플러시 엣지 도크 탭 (Flush Edge Tab)**: 윈도우 사각 캔버스를 100% 채우는 밀착형 직각 탭(`border-radius: 0`)과 `background_color="#1e1e2d"` 동기화로 모서리 잔여물 없이 렌더링됩니다.
 - **4종 핸들 프리셋 & 실시간 CPU/RAM 게이지**: `default`(기본 HUD 30×102), `slim`(슬림 아이콘 24×82, 기본값), `compact`(미니 링 18×64), `stick`(스틱 바 12×68) 4종을 헤더 `📏` 메뉴 및 트레이 `build_handle_size_menu_items` 동적 메뉴로 전환합니다. 축소 핸들 또는 확장 패널의 시스템 탭 활성 시에만 2초 주기로 `eel.get_system_metrics()`를 폴링해 원형/스틱 게이지와 임계치 색상(65% 주의, 85% 경고)을 갱신합니다.
 - **실시간 주식 & 환율 탭 (`services/stock_service.py`)**:
@@ -159,7 +158,7 @@ python main.py --mode=eel      # Eel 모드(제거 예정, Task 19)
 ```text
 Util-Tools/
 │
-├── main.py                     # [진입점] 단일 인스턴스 검증, Eel 초기화 및 서비스 등록
+├── main.py                     # [진입점] 단일 인스턴스 검증, HTTP 서버/WebView2 창 기동 및 서비스 등록
 ├── run.pyw                     # [런처] Windows 무창(Windowless) 백그라운드 실행기
 ├── requirements.txt            # 필수 Python 패키지 목록 (13종)
 ├── UtilTools.spec              # [패키징] PyInstaller 배포 빌드 정의서
@@ -168,7 +167,7 @@ Util-Tools/
 ├── GEMINI.md                   # AI 에이전트 및 개발자 작업 규정 가이드
 │
 ├── core/                       # [코어 시스템]
-│   ├── paths.py                # 🌟 경로 참조의 단일 진실 공급원 (SSOT, APP_VERSION=0.26.0)
+│   ├── paths.py                # 🌟 경로 참조의 단일 진실 공급원 (SSOT, APP_VERSION=0.27.0)
 │   ├── single_instance.py      # Windows Named Semaphore 기반 단일 인스턴스 락
 │   ├── edge_widget.py          # pywebview 단일 창 엣지 핸들(4종 프리셋) ↔ 380x620 퀵 위젯 생명주기 관리자
 │   ├── fullscreen_guard.py     # Win32 SetWinEventHook 기반 전체화면 감지 및 No-activate 복원
@@ -182,7 +181,7 @@ Util-Tools/
 │   ├── stock_config.json       # Toss API / Relay 연결 설정, 그룹별 관심종목 및 환율 캐시
 │   └── stock_master.json       # 동기화된 국내/미국 상장 종목 유니버스 검색 캐시
 │
-├── services/                   # [백엔드 서비스 레이어] (@eel.expose 바인딩 모듈 24종)
+├── services/                   # [백엔드 서비스 레이어] (@rpc.expose 바인딩 모듈)
 │   ├── db_service.py           # 중앙 SQLite 커넥션 풀, WAL 모드, 테이블 초기화 (21개 사용자 테이블)
 │   ├── stock_service.py        # Toss Open API/Relay 주가·환율 스트리밍, 전일 종가 보정, 5단계 추세
 │   ├── imap_service.py         # IMAP4_SSL 단방향 아카이브, Google OAuth 2.0(XOAUTH2), 폴링 데몬

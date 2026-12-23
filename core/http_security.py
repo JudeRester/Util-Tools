@@ -1,7 +1,7 @@
 """
 core/http_security.py - 로컬 HTTP 라우트 공용 인증 정책
 
-Eel(bottle)과 core/http_server.py(webview2 모드) 양쪽에서 같은 정책을 쓴다.
+core/http_server.py(bottle 기반 스레드 WSGI 서버)의 모든 라우트가 이 정책을 쓴다.
 
   요청 공통   연결 상대가 루프백, Host 가 127.0.0.1/localhost/[::1] 중 하나이고 포트가 서버 포트와 같음
               (서버 포트를 아직 모르면 포트는 비교하지 않는다), Sec-Fetch-Site 가 있으면 same-origin/none 만 허용

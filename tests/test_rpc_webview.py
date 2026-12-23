@@ -448,14 +448,20 @@ class TestAdapterSelection(unittest.TestCase):
         self.assertIsInstance(rpc.get_adapter(), rw.WebviewAdapter)
         rpc.get_adapter().dispatcher.stop()
 
-    def test_default_and_explicit_eel(self):
-        for value in (None, "", "eel", " EEL "):
+    def test_default_is_webview2_and_eel_is_rejected(self):
+        for value in (None, "", " WebView2 "):
             if value is None:
                 os.environ.pop(rpc.ADAPTER_ENV, None)
             else:
                 os.environ[rpc.ADAPTER_ENV] = value
             rpc._reset_state_for_tests(None)
-            self.assertEqual(rpc.adapter_name(), "eel", repr(value))
+            self.assertEqual(rpc.adapter_name(), "webview2", repr(value))
+            rpc.get_adapter().dispatcher.stop()
+        for value in ("eel", " EEL "):
+            os.environ[rpc.ADAPTER_ENV] = value
+            rpc._reset_state_for_tests(None)
+            with self.assertRaises(ValueError, msg=repr(value)):
+                rpc.get_adapter()
 
     def test_unknown_value_is_rejected(self):
         os.environ[rpc.ADAPTER_ENV] = "chrome"

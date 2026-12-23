@@ -11,8 +11,9 @@ core/rpc.py - 프론트엔드 통신 이음새(seam)
   rpc.http_error / rpc.static_file   HTTP 응답 헬퍼
   rpc.init / rpc.start / rpc.show    프론트엔드 서버와 창의 기동/표시
 
-실제 전송 방식은 어댑터가 담당한다. 현재 기본 어댑터는 Eel(core/rpc_eel.py)이며,
-이후 WebView2 어댑터로 교체하더라도 서비스 코드는 변경하지 않는다.
+실제 전송 방식은 어댑터가 담당한다. 어댑터는 WebView2(core/rpc_webview.py: pywebview js_api + evaluate_js) 하나다.
+Eel 어댑터(core/rpc_eel.py)는 Task 19 에서 제거했다. 테스트는 set_adapter() 로 가짜 어댑터를 넣는다.
+JS 쪽 전역 이름 `eel` 과 `/eel.js` 경로는 호환을 위해 그대로 둔다(web/js/eel_bridge.js).
 
 주의: 이 모듈은 core.logger를 임포트하지 않는다. core.logger가 rpc.emit을 호출하므로
 임포트하면 순환 참조와 로그 재귀가 발생한다. 진단 메시지는 표준 logging(debug)만 사용한다.
@@ -72,22 +73,19 @@ _http_plugins: List[Any] = []
 # ---------------------------------------------------------------------------
 # 어댑터 관리
 # ---------------------------------------------------------------------------
-ADAPTER_ENV = "UTILTOOLS_RPC_ADAPTER"   # "eel"(기본) 또는 "webview2". 서비스를 임포트하기 전에 정해야 한다(--mode 가 설정한다)
+ADAPTER_ENV = "UTILTOOLS_RPC_ADAPTER"   # "webview2" 만 허용(비어 있으면 webview2). core/app_mode.py 가 설정한다
 
 
 def _create_default_adapter() -> RpcAdapter:
-    mode = (os.environ.get(ADAPTER_ENV) or "eel").strip().lower()
-    if mode == "webview2":
-        from core.rpc_webview import WebviewAdapter  # 지연 임포트: eel/pywebview 는 필요할 때만
-        return WebviewAdapter()
-    if mode != "eel":
-        raise ValueError(f"{ADAPTER_ENV} 는 eel 또는 webview2 여야 한다: {mode!r}")
-    from core.rpc_eel import EelAdapter  # 지연 임포트: eel 없이도 이 모듈을 임포트할 수 있게 한다
-    return EelAdapter()
+    mode = (os.environ.get(ADAPTER_ENV) or "webview2").strip().lower()
+    if mode != "webview2":
+        raise ValueError(f"{ADAPTER_ENV} 는 webview2 여야 한다(Eel 모드는 제거됨): {mode!r}")
+    from core.rpc_webview import WebviewAdapter  # 지연 임포트: pywebview 는 필요할 때만
+    return WebviewAdapter()
 
 
 def get_adapter() -> RpcAdapter:
-    """현재 어댑터를 돌려준다. 아직 없으면 환경 변수(UTILTOOLS_RPC_ADAPTER)에 따라 만든다(기본 Eel)."""
+    """현재 어댑터를 돌려준다. 아직 없으면 WebviewAdapter 를 만든다."""
     global _adapter
     with _lock:
         if _adapter is None:

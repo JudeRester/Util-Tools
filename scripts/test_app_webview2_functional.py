@@ -19,6 +19,8 @@ scripts/test_app_webview2_functional.py
   6. 종료: 프로세스와 그 프로세스의 msedgewebview2.exe 가 모두 사라짐. 정상 종료에서는 WebView2 강제 종료 폴백이 쓰이지 않음
   7. 고아 정리: WebView2 를 멈추게(일시 정지) 한 뒤 앱만 강제 종료 → 다음 시작 때 남은 WebView2 가 정리되고 앱이 정상 동작
 종료 코드 0 통과, 1 실패. 마지막 줄 `RESULT {json}`.
+
+패키징 검증: UTILTOOLS_E2E_EXE=<dist\\UtilTools\\UtilTools.exe> 를 주면 main.py 대신 그 exe 를 띄운다(같은 시나리오).
 """
 import ctypes
 import ctypes.wintypes as wt
@@ -39,6 +41,17 @@ import env_isolation  # noqa: E402
 APP_DIR = env_isolation.bootstrap(prefix="utiltools-e2e-")
 sys.path.insert(0, ROOT)
 from core.paths import APP_SETTINGS_PATH, WIDGET_CONFIG_PATH  # noqa: E402
+
+APP_EXE = os.environ.get("UTILTOOLS_E2E_EXE", "").strip()
+APP_PROCESS_NAME = os.path.basename(APP_EXE).lower() if APP_EXE else "python.exe"
+
+
+def expected_module_count():
+    """소스 실행은 23개. exe 는 빌드 프로필마다 다르므로 번들에 들어간 manifest 수를 기준으로 한다."""
+    if not APP_EXE:
+        return 23
+    modules_dir = os.path.join(os.path.dirname(APP_EXE), "_internal", "modules")
+    return sum(1 for name in os.listdir(modules_dir) if os.path.isfile(os.path.join(modules_dir, name, "manifest.json")))
 
 MAIN_TITLE = "Utility Toolkit"
 WIDGET_TITLE = "UtilTools_EdgeWidget"
@@ -95,7 +108,7 @@ def refresh_known(processes=None):
     while changed:
         changed = False
         for p in processes:
-            if p["ParentProcessId"] in known_pids and p["ProcessId"] not in known_pids and str(p["Name"]).lower() == "python.exe":
+            if p["ParentProcessId"] in known_pids and p["ProcessId"] not in known_pids and str(p["Name"]).lower() == APP_PROCESS_NAME:
                 known_pids.add(p["ProcessId"])
                 changed = True
     return processes
@@ -143,8 +156,11 @@ def launch(label):
     env["PYTHONIOENCODING"] = "utf-8"
     log_path = os.path.join(APP_DIR, f"{label}.log")
     log = open(log_path, "w", encoding="utf-8")
-    proc = subprocess.Popen([sys.executable, os.path.join(ROOT, "main.py"), "--mode=webview2"], cwd=ROOT, env=env,
-                            stdout=log, stderr=subprocess.STDOUT)
+    if APP_EXE:
+        cmd, cwd = [APP_EXE], os.path.dirname(APP_EXE)
+    else:
+        cmd, cwd = [sys.executable, os.path.join(ROOT, "main.py"), "--mode=webview2"], ROOT
+    proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=log, stderr=subprocess.STDOUT)
     procs.append(proc)
     logs.append(log_path)
     known_pids.add(proc.pid)
@@ -262,7 +278,8 @@ def scenario():
     log_text = wait_until(lambda: "eel" in read_logs() and read_logs(), timeout=10) or read_logs()
     check("webview2 모드에서 eel 이 로드되지 않음(시작 로그)", "webview2" in log_text and "eel 로드됨: False" in log_text,
           next((l for l in log_text.splitlines() if "실행 모드" in l), ""))
-    check("RPC: get_modules 23개", cdp_eval("/index.html", "eel.get_modules()().then(r => r.data.length)") == 23)
+    module_count = cdp_eval("/index.html", "eel.get_modules()().then(r => r.data.length)")
+    check(f"RPC: get_modules {expected_module_count()}개", module_count == expected_module_count(), module_count)
     check("네비게이션이 그려짐", (cdp_eval("/index.html", "document.querySelectorAll('#tab-btn-wrapper .tab-btn').length") or 0) > 3)
     check("위젯: 위젯 API 와 rpc 함수 모두 호출 가능",
           cdp_eval("/widget.html", "pywebview.api.get_state().then(s => typeof s === 'object')") is True
