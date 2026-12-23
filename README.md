@@ -1,6 +1,6 @@
 # 🛠️ Utility Toolkit (유틸리티 도구 모음)
 
-Python **Eel**과 **HTML5/CSS/JavaScript** 기반의 모던 다크 테마 데스크톱 유틸리티 도구 모음입니다.  
+Python + **pywebview(WebView2)** 와 **HTML5/CSS/JavaScript** 기반의 모던 다크 테마 데스크톱 유틸리티 도구 모음입니다.  
 중앙 **SQLite DB(`data/app.db`)** 기반 데이터 영속화와 **로컬 AI 시맨틱 검색 엔진(Multilingual-E5 ONNX)**을 내장하고 있으며, 백그라운드 시스템 트레이에 상주하여 다양한 개발 및 업무 도구를 간편하게 실행할 수 있습니다.
 
 ---
@@ -51,7 +51,7 @@ Python **Eel**과 **HTML5/CSS/JavaScript** 기반의 모던 다크 테마 데스
 ```text
 Util-Tools/
 │
-├── main.py                     # [진입점] 단일 인스턴스 검증, Eel 초기화 및 서비스 모듈 바인딩
+├── main.py                     # [진입점] 단일 인스턴스 검증, HTTP 서버/WebView2 창 기동 및 서비스 모듈 바인딩
 ├── run.pyw                     # [런처] Windows 무창(Windowless) 백그라운드 실행기
 ├── UtilTools.spec              # [패키징] PyInstaller 독립 폴더(--onedir) 빌드 정의서
 ├── build.bat                   # [빌드] PyInstaller 데스크톱 배포본 빌드 스크립트
@@ -194,7 +194,7 @@ Python 3.10 이상 환경에서 아래 명령어를 실행하여 필수 의존�
 pip install -r requirements.txt
 ```
 
-*(핵심 패키지: `eel`, `pystray`, `pillow`, `pywebview`, `pythonnet`, `websocket-client`, `openpyxl`, `numpy`, `onnxruntime`, `tokenizers`, `faster-whisper`, `sherpa-onnx`, `winocr`)*
+*(핵심 패키지: `bottle`, `pystray`, `pillow`, `pywebview`, `pythonnet`, `websocket-client`, `openpyxl`, `numpy`, `onnxruntime`, `tokenizers`, `faster-whisper`, `sherpa-onnx`, `winocr`)*
 
 ---
 
@@ -211,7 +211,6 @@ pythonw run.pyw
 
 # 또는 개발/디버깅용 콘솔 모드로 실행
 python main.py                 # webview2 모드(기본)
-python main.py --mode=eel      # Eel 모드(제거 예정)
 ```
 
 ---
