@@ -7,6 +7,7 @@ import env_isolation
 env_isolation.bootstrap()
 
 import os
+import re
 import unittest
 
 from core import webview_flags as wf
@@ -72,11 +73,12 @@ class TestApplicationPoints(unittest.TestCase):
         self.assertIn("NonBlockingOsClipboardReads", seen["env"])
         self.assertIn("ElasticOverscroll", seen["env"])
 
-    def test_eel_mode_also_applies_the_flag_before_webview_start(self):
+    def test_main_has_no_second_webview_start_path(self):
+        """Eel 모드(main() 안의 webview.start)는 Task 19 에서 제거됐다. 플래그는 WindowManager.run() 한 곳에서만 적용된다."""
         with open(os.path.join(_ROOT, "main.py"), encoding="utf-8") as f:
             source = f.read()
-        eel_part = source[source.index("def main():"):source.index("def run_webview2(")]
-        self.assertLess(eel_part.index("webview_flags.apply()"), eel_part.index("webview.start(debug=False)"))
+        self.assertNotIn("webview.start(", source)
+        self.assertIsNone(re.search(r"^\s*import webview\s*$", source, re.M))
 
 
 if __name__ == "__main__":

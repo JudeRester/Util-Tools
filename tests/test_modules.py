@@ -539,8 +539,7 @@ print(json.dumps({
     def test_disabled_rpc_stub_returns_module_disabled(self):
         info = self._run({"notes": False}, """
 from core import rpc
-import eel
-result = eel._exposed_functions['get_notes']()
+result = rpc._exposed['get_notes']['func']()
 print(json.dumps(result))
 """)
         self.assertEqual(info["code"], "module_disabled")

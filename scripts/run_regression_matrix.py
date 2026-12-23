@@ -6,11 +6,11 @@ scripts/run_regression_matrix.py - 이슈 #1 회귀 매트릭스 일괄 실행 (
     python scripts/run_regression_matrix.py --out docs/plans/regression_matrix_result.md
 
 항목
-  1. 프런트엔드 테스트(헤드리스 Chrome) 8개 파일 × 서버 모드 2개(Eel 서버 / webview2 HttpServer+브리지)
-  2. 실제 앱 기능 매트릭스(scripts/test_app_module_matrix.py): Eel, webview2 각각 모든 탭/위젯 탭
+  1. 프런트엔드 테스트(헤드리스 Chrome) 8개 파일 (실제 HttpServer + 브리지, 가짜 pywebview)
+  2. 실제 앱 기능 매트릭스(scripts/test_app_module_matrix.py): 모든 탭/위젯 탭
   3. 실제 앱 webview2 E2E(scripts/test_app_webview2_functional.py)
-  4. Eel 서버 기능 스크립트(scripts/test_rpc_seam_functional.py)
-  5. (선택) 실제 붙여넣기(scripts/test_webview_paste_functional.py)
+  4. (선택) 실제 붙여넣기(scripts/test_webview_paste_functional.py)
+Eel 서버 항목(하니스 Eel 모드, scripts/test_rpc_seam_functional.py)은 Task 19 에서 Eel 과 함께 제거했다.
 모두 격리된 임시 APP_DIR 에서 실행한다. 실행 중에 테스트 창이 화면에 뜬다.
 """
 import argparse
@@ -59,21 +59,16 @@ def main():
     args = parser.parse_args()
     rows = []
 
-    for mode in ("eel", "bridge"):
-        code, out, secs = run([sys.executable, "-m", "unittest", *FRONTEND], {"UTILTOOLS_HARNESS_MODE": mode})
-        rows.append((f"프런트엔드 테스트 8개 파일 (하니스 서버: {mode})", code, unittest_summary(out), secs))
-        print(rows[-1], flush=True)
+    code, out, secs = run([sys.executable, "-m", "unittest", *FRONTEND])
+    rows.append(("프런트엔드 테스트 8개 파일 (HttpServer + 브리지)", code, unittest_summary(out), secs))
+    print(rows[-1], flush=True)
 
     code, out, secs = run([sys.executable, "scripts/test_app_module_matrix.py", "--out", "docs/plans/regression_matrix_app.md"])
-    rows.append(("실제 앱 기능 매트릭스 (Eel, webview2)", code, script_summary(out) + " (표: docs/plans/regression_matrix_app.md)", secs))
+    rows.append(("실제 앱 기능 매트릭스 (webview2)", code, script_summary(out) + " (표: docs/plans/regression_matrix_app.md)", secs))
     print(rows[-1], flush=True)
 
     code, out, secs = run([sys.executable, "scripts/test_app_webview2_functional.py"])
     rows.append(("실제 앱 webview2 E2E", code, script_summary(out), secs))
-    print(rows[-1], flush=True)
-
-    code, out, secs = run([sys.executable, "scripts/test_rpc_seam_functional.py"])
-    rows.append(("Eel 서버 기능 스크립트", code, script_summary(out), secs))
     print(rows[-1], flush=True)
 
     if args.with_paste:

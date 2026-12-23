@@ -354,12 +354,17 @@ class TestMainOrdering(unittest.TestCase):
                 if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == attr]
 
     def test_init_services_is_called_after_single_instance_acquire(self):
-        main_fn = next(n for n in self.tree.body if isinstance(n, ast.FunctionDef) and n.name == "main")
+        # main() 이 단일 인스턴스 잠금을 얻은 뒤 run_webview2() 를 부르고, 서비스 초기화는 run_webview2() 안에서만 한다
+        functions = {n.name: n for n in self.tree.body if isinstance(n, ast.FunctionDef)}
+        main_fn, run_fn = functions["main"], functions["run_webview2"]
         acquire = self._calls(main_fn, "acquire")
-        init = self._calls(main_fn, "init_services")
+        run_calls = [n for n in ast.walk(main_fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                     and n.func.id == "run_webview2"]
         self.assertEqual(len(acquire), 1)
-        self.assertEqual(len(init), 1)
-        self.assertLess(acquire[0].lineno, init[0].lineno)
+        self.assertEqual(len(run_calls), 1)
+        self.assertLess(acquire[0].lineno, run_calls[0].lineno)
+        self.assertEqual(self._calls(main_fn, "init_services"), [])
+        self.assertEqual(len(self._calls(run_fn, "init_services")), 1)
 
     def test_no_service_hook_runs_at_import_time(self):
         module_level = [n for n in self.tree.body if not isinstance(n, (ast.FunctionDef, ast.ClassDef))]

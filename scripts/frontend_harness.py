@@ -1,7 +1,8 @@
 """
 scripts/frontend_harness.py - 헤드리스 Chrome 기반 프론트엔드 검증 하네스
 
-실제 Eel 서버(격리된 임시 APP_DIR)와 설치된 Chrome 을 헤드리스로 실행하고 CDP(Chrome DevTools Protocol)로 제어한다.
+실제 앱 서버(core/http_server.py + WebviewAdapter, 격리된 임시 APP_DIR)와 설치된 Chrome 을 헤드리스로 실행하고
+CDP(Chrome DevTools Protocol)로 제어한다. pywebview 대신 가짜 창(SimWindow)과 가짜 pywebview JS 를 쓴다.
 UI 동작(탭 전환, 지연 로드, 콘솔 오류, DOM 구조)을 사람이 화면을 보지 않고 자동으로 확인하기 위한 도구다.
 
   with FrontendHarness(modules={"whisper": False}) as page:
@@ -53,21 +54,6 @@ def free_port():
 # ---------------------------------------------------------------------------
 # 서버 (자식 프로세스 진입점)
 # ---------------------------------------------------------------------------
-def serve(port):
-    import env_isolation
-    env_isolation.bootstrap()
-    from core import rpc
-    from core.paths import WEB_DIR
-    rpc.init(WEB_DIR)
-    import core.modules as modules
-    registry = modules.load_modules()
-    import services.db_service as db
-    db.init()
-    print(f"READY modules={len(registry.loaded_services)}", flush=True)
-    rpc.start("index.html", mode=None, host="127.0.0.1", port=port, block=True,
-              close_callback=lambda page, sockets: None)
-
-
 FAKE_PYWEBVIEW_JS = r"""
 (function () {
   if (window.__fakePywebview || location.protocol !== 'http:') return;
@@ -334,20 +320,14 @@ class Page:
                 if ev.get("method") == "Network.requestWillBeSent"]
 
 
-HARNESS_MODE_ENV = "UTILTOOLS_HARNESS_MODE"   # eel(기본) | bridge: bridge 인자를 주지 않은 하니스의 서버 모드
-
-
-def harness_mode() -> str:
-    return "bridge" if os.environ.get(HARNESS_MODE_ENV, "eel").strip().lower() == "bridge" else "eel"
-
-
 class FrontendHarness:
-    def __init__(self, modules=None, app_settings=None, bridge=None):
+    def __init__(self, modules=None, app_settings=None, bridge=True):
+        """bridge 인자는 이전 호출 호환용이다. Eel 서버는 Task 19 에서 제거되어 항상 브리지 서버를 쓴다."""
+        if not bridge:
+            raise ValueError("Eel 하니스 모드는 제거되었습니다(bridge=False 는 지원하지 않음)")
         self.modules = modules or {}
         self.app_settings = app_settings or {}
-        if bridge is None:
-            bridge = os.environ.get(HARNESS_MODE_ENV, "eel").strip().lower() == "bridge"
-        self.bridge = bridge
+        self.bridge = True
         self._server = None
         self._chrome = None
         self._profile = None
@@ -368,7 +348,7 @@ class FrontendHarness:
         env = dict(os.environ)
         env["PYTHONIOENCODING"] = "utf-8"
         self._server = subprocess.Popen(
-            [sys.executable, os.path.join(_SCRIPTS, "frontend_harness.py"), "--serve", "--port", str(self.port)] + (["--bridge"] if self.bridge else []),
+            [sys.executable, os.path.join(_SCRIPTS, "frontend_harness.py"), "--serve", "--port", str(self.port)],
             cwd=_ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
         self._server_log = []
         threading.Thread(target=self._drain, daemon=True).start()
@@ -385,8 +365,7 @@ class FrontendHarness:
         self._cdp = CdpSession(ws_url)
         for domain in ("Runtime", "Page", "Log", "Network"):
             self._cdp.send(f"{domain}.enable")
-        if self.bridge:
-            self._cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": FAKE_PYWEBVIEW_JS})
+        self._cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": FAKE_PYWEBVIEW_JS})
         return Page(self._cdp, f"http://127.0.0.1:{self.port}")
 
     def _drain(self):
@@ -440,4 +419,4 @@ class FrontendHarness:
 if __name__ == "__main__":
     if "--serve" in sys.argv:
         port_arg = int(sys.argv[sys.argv.index("--port") + 1])
-        (serve_bridge if "--bridge" in sys.argv else serve)(port_arg)
+        serve_bridge(port_arg)

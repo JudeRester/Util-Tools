@@ -1,8 +1,7 @@
 """
 tests/test_frontend_storage_migration.py
-localStorage 이전을 헤드리스 Chrome 으로 확인한다.
-  - Eel 모드(실제 Eel 서버): app.js 가 localStorage 를 내보내 DATA_DIR/webview_migration/localstorage_export.json 에 쓴다.
-  - webview2 모드(실제 HttpServer + 브리지, 가짜 pywebview): 앱 코드보다 먼저 빈 키만 채우고, 기존 값은 두고, 한 번만 가져온다.
+Eel 시절 localStorage 내보내기 파일을 webview2(실제 HttpServer + 브리지, 가짜 pywebview)가 가져오는지 헤드리스 Chrome 으로 확인한다.
+앱 코드보다 먼저 빈 키만 채우고, 기존 값은 두고, 한 번만 가져온다. (Eel 모드의 내보내기는 Task 19 에서 제거)
 Chrome/Edge 가 없으면 건너뛴다.
 """
 import os as _os
@@ -38,40 +37,6 @@ def clean():
     for path in (sm.EXPORT_PATH, sm.IMPORTED_PATH):
         if os.path.exists(path):
             os.remove(path)
-
-
-@unittest.skipUnless(find_browser(), "Chrome/Edge 가 설치되어 있지 않다")
-class TestEelModeExport(unittest.TestCase):
-    """Eel 모드 전용 동작이라 하니스 모드(UTILTOOLS_HARNESS_MODE)와 관계없이 Eel 서버로 띄운다."""
-
-    @classmethod
-    def setUpClass(cls):
-        clean()
-        cls._harness = FrontendHarness(bridge=False)
-        cls.page = cls._harness.__enter__()
-        cls.page.open()
-
-    @classmethod
-    def tearDownClass(cls):
-        cls._harness.__exit__(None, None, None)
-        clean()
-
-    def test_export_runs_on_load(self):
-        data = wait_file(sm.EXPORT_PATH, timeout=20)
-        self.assertIsNotNone(data, "시작 후 내보내기 파일이 생기지 않았다")
-        self.assertEqual(data["version"], sm.FORMAT_VERSION)
-        self.assertTrue(data["origin"].startswith("http://127.0.0.1:"))
-
-    def test_export_contains_current_values_and_only_rewrites_on_change(self):
-        self.page.evaluate("localStorage.setItem('md_viewer_content', '# Eel 내용 😀'); localStorage.setItem('js_runner_code', 'let x = 1;'); true")
-        self.page.evaluate("exportLocalStorageForMigration().then(() => true)")
-        data = wait_file(sm.EXPORT_PATH, lambda d: d["items"].get("md_viewer_content") == "# Eel 내용 😀")
-        self.assertIsNotNone(data)
-        self.assertEqual(data["items"]["js_runner_code"], "let x = 1;")
-        self.assertIsNone(self.page.evaluate("exportLocalStorageForMigration()"))   # 바뀐 게 없으면 보내지 않는다
-
-    def test_eel_mode_is_not_the_bridge(self):
-        self.assertFalse(self.page.evaluate("!!(window.eel && window.eel.__isBridge)"))
 
 
 @unittest.skipUnless(find_browser(), "Chrome/Edge 가 설치되어 있지 않다")
@@ -116,9 +81,11 @@ class TestWebview2Import(unittest.TestCase):
         self.assertFalse(self.page.evaluate("window.__UT_LS_IMPORT_RESULT !== undefined"))
         self.assertIsNone(self.page.evaluate("localStorage.getItem('js_runner_code')"))
 
-    def test_bridge_does_not_export(self):
+    def test_export_code_is_gone(self):
+        """Eel 모드의 localStorage 내보내기(app.js)는 Task 19 에서 제거됐다."""
         self.page.open()
-        self.assertIsNone(self.page.evaluate("exportLocalStorageForMigration()"))
+        self.assertEqual(self.page.evaluate("typeof exportLocalStorageForMigration"), "undefined")
+        self.assertEqual(self.page.evaluate("typeof eel.export_local_storage"), "undefined")
 
 
 if __name__ == "__main__":

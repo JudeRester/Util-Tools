@@ -107,12 +107,12 @@ class TestImportState(Base):
 
 
 class TestRpc(Base):
-    def test_export_and_mark_rpcs(self):
+    def test_mark_rpc_and_export_rpc_removed(self):
         import services.settings_service as ss
-        self.assertEqual(ss.export_local_storage({"a": "1"}, "http://localhost:8000")["status"], "success")
+        # Eel 모드의 내보내기 RPC 는 Task 19 에서 제거. 이미 있는 내보내기 파일은 계속 가져올 수 있다.
+        self.assertFalse(hasattr(ss, "export_local_storage"))
+        sm.save_export({"a": "1"}, "http://localhost:8000")
         self.assertEqual(sm.load_export()["items"], {"a": "1"})
-        bad = ss.export_local_storage({"a": 1})
-        self.assertEqual(bad["status"], "error")
         self.assertEqual(ss.mark_local_storage_imported(1, 0)["status"], "success")
         self.assertTrue(sm.import_done())
 

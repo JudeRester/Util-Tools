@@ -131,9 +131,6 @@
       "export_csv_to_excel": [
         "web/js/csv_viewer.js"
       ],
-      "export_local_storage": [
-        "web/js/app.js"
-      ],
       "export_subtitles": [
         "web/js/whisper.js"
       ],
@@ -584,9 +581,6 @@
       ],
       "export_csv_to_excel": [
         "services/csv_service.py"
-      ],
-      "export_local_storage": [
-        "services/settings_service.py"
       ],
       "export_subtitles": [
         "services/whisper_service.py"

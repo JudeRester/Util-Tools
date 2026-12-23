@@ -189,9 +189,9 @@ class EdgeWidgetManager:
         preset = HANDLE_PRESETS.get(self.config.handle_size, HANDLE_PRESETS[DEFAULT_HANDLE_PRESET])
         return preset["height"]
 
-    def create_window(self, eel_port: int, js_api: Any = None) -> webview.Window:
-        """pywebview 창 생성 (프레임리스, 상단 고정, 초기 화면 가장자리 안착)."""
-        url = f"http://127.0.0.1:{eel_port}/widget.html"
+    def create_window(self, port: int, js_api: Any = None) -> webview.Window:
+        """pywebview 창 생성 (프레임리스, 상단 고정, 초기 화면 가장자리 안착). port 는 core/http_server.py 의 포트."""
+        url = f"http://127.0.0.1:{port}/widget.html"
 
         # 모니터 작업 영역 기반 초기 좌표 산출
         monitor = None

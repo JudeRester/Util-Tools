@@ -41,9 +41,10 @@ if sys.platform == "win32":
     except Exception:
         pass
 
-import eel
+import bottle
 import env_isolation  # core/services 임포트보다 먼저 호출: 실제 data/app.db 보호
 env_isolation.bootstrap()
+from core import rpc
 from services.ocr_service import (
     _source_registry,
     _execute_ocr_pipeline,
@@ -208,7 +209,10 @@ def _find_free_port() -> int:
 def start_test_server() -> Tuple[str, threading.Thread]:
     port = _find_free_port()
     base_url = f"http://127.0.0.1:{port}"
-    app = eel.btl.default_app()
+    # Eel 이 하던 bottle 기본 앱 대신, rpc 에 등록된 HTTP 라우트만 담은 bottle 앱을 만든다(인증 플러그인 없음, 측정용)
+    app = bottle.Bottle()
+    for route in rpc.http_registrations()["routes"]:
+        app.route(route["path"], method=route["methods"], **route["options"])(route["func"])
 
     server_thread = threading.Thread(
         target=lambda: app.run(host="127.0.0.1", port=port, quiet=True),

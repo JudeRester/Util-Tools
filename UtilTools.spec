@@ -47,9 +47,7 @@ added_datas = [
 # Hidden dynamic imports required at runtime
 hidden_imports = [
     'pystray._win32',
-    'engineio.async_drivers.threading',
     'bottle',
-    'bottle_websocket',
     'PIL',
     'PIL.Image',
     'PIL.ImageDraw',
@@ -62,7 +60,6 @@ hidden_imports = [
     'core.single_instance',
     'core.edge_widget',
     'core.rpc',
-    'core.rpc_eel',
     'core.rpc_webview',
     'core.app_mode',
     'core.window_manager',
@@ -99,7 +96,8 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['matplotlib', 'scipy', 'torch', 'pandas', 'IPython', 'pytest', 'unittest', 'tkinter', '_tkinter'] + sorted(EXCLUDED_PACKAGES),
+    excludes=['matplotlib', 'scipy', 'torch', 'pandas', 'IPython', 'pytest', 'unittest', 'tkinter', '_tkinter',
+              'eel', 'gevent', 'geventwebsocket', 'bottle_websocket', 'greenlet', 'zope.event', 'zope.interface'] + sorted(EXCLUDED_PACKAGES),
     win_no_prefer_redirects=False,
     win_private_assemblies=False,
     cipher=block_cipher,

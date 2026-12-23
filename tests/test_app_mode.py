@@ -1,4 +1,4 @@
-"""tests/test_app_mode.py: --mode 파싱과, webview2 모드에서 eel 이 임포트되지 않는지(main.py 를 별도 프로세스로 임포트해 확인)."""
+"""tests/test_app_mode.py: --mode 파싱(webview2 하나, eel 은 제거)과, main.py 가 eel/gevent 를 임포트하지 않는지(별도 프로세스)."""
 import os as _os
 import sys as _sys
 _ROOT = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
@@ -17,15 +17,19 @@ from core import app_mode
 
 class TestParseMode(unittest.TestCase):
     def test_argument_forms_and_precedence(self):
-        env = {app_mode.ENV_ADAPTER: "eel"}
+        env = {app_mode.ENV_ADAPTER: "eel"}   # 환경 변수에 남은 옛 값보다 명령행이 우선한다
         self.assertEqual(app_mode.parse_mode(["--mode=webview2"], env), "webview2")
         self.assertEqual(app_mode.parse_mode(["--mode", "webview2"], env), "webview2")
         self.assertEqual(app_mode.parse_mode(["--mode=WebView2 "], {}), "webview2")
-        self.assertEqual(app_mode.parse_mode(["--other", "--mode=eel"], {app_mode.ENV_ADAPTER: "webview2"}), "eel")
         self.assertEqual(app_mode.parse_mode([], {app_mode.ENV_ADAPTER: "webview2"}), "webview2")
         self.assertEqual(app_mode.parse_mode([], {}), "webview2")
         self.assertEqual(app_mode.parse_mode([], {app_mode.ENV_ADAPTER: "  "}), "webview2")
-        self.assertEqual(app_mode.parse_mode([], {app_mode.ENV_ADAPTER: "eel"}), "eel")
+
+    def test_removed_eel_mode_explains_itself(self):
+        for argv, env in ((["--mode=eel"], {}), (["--other", "--mode", "EEL"], {}), ([], {app_mode.ENV_ADAPTER: "eel"})):
+            with self.assertRaises(app_mode.ModeError, msg=(argv, env)) as ctx:
+                app_mode.parse_mode(argv, env)
+            self.assertIn("제거", str(ctx.exception))
 
     def test_invalid_values_are_rejected(self):
         for argv, env in ((["--mode=chrome"], {}), (["--mode"], {}), (["--mode="], {}), ([], {app_mode.ENV_ADAPTER: "x"})):
@@ -95,10 +99,15 @@ class TestMainImportsByMode(unittest.TestCase):
         self.assertFalse(result["eel_after_bootstrap"])
         self.assertFalse(result["gevent"])
 
-    def test_eel_mode_is_still_available_explicitly(self):
-        result = probe(["--mode=eel"])
-        self.assertEqual((result["mode"], result["adapter"]), ("eel", "eel"))
-        self.assertTrue(result["eel_after_bootstrap"])
+    def test_eel_mode_is_removed(self):
+        """Task 19: --mode=eel 은 이유를 알려 주며 바로 실패한다(eel 을 임포트하지 않는다)."""
+        code = ("import sys; sys.argv=['main.py','--mode=eel']; sys.path.insert(0, %r)\n"
+                "try:\n    import main\nexcept Exception as e:\n    print('PROBE', type(e).__name__, 'eel' in sys.modules)\n") % _ROOT
+        env = {k: v for k, v in os.environ.items() if k != app_mode.ENV_ADAPTER}
+        env["PYTHONIOENCODING"] = "utf-8"
+        proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", env=env, cwd=_ROOT, timeout=120)
+        self.assertIn("PROBE ModeError False", proc.stdout, proc.stderr[-2000:])
 
     def test_importing_main_has_no_module_loading_side_effects(self):
         """모드 선택 전에 서비스가 임포트되면 어댑터가 잘못 정해진다. main 임포트만으로는 모듈을 로드하지 않아야 한다."""
