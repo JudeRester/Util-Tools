@@ -457,6 +457,41 @@ class TestTelegramModule(unittest.TestCase):
         finally:
             self.page.evaluate("eel.telegram_media_preview = __tgOrig.p; eel.telegram_media_download = __tgOrig.d; true")
 
+    def test_text_selection_policy(self):
+        """기본은 선택 가능, 조작 요소(버튼, 탭, 클릭 항목, 툴바)는 선택 안 됨. Markdown 미리보기와 텔레그램 본문은 드래그로 선택된다."""
+        sel = "(el => el && getComputedStyle(el).userSelect)"
+        # 조작 요소
+        for q in (".tab-btn", "#tab-btn-wrapper .tab-btn .tab-label", "button", "nav"):
+            self.assertEqual(self.page.evaluate(f"{sel}(document.querySelector('{q}'))"), "none", q)
+        self.assertEqual(_drag_select(self.page, "#tab-btn-wrapper .tab-btn .tab-label"), "")
+        self.page.evaluate("switchTab('markdown')")
+        self.page.wait_for(f"{ACTIVE_PANE} === 'tab-markdown'", timeout=30)
+        self.page.evaluate("(() => { document.getElementById('markdown-editor-input').value = '**굵게** 본문'; renderMarkdown(); return true; })()")
+        self.page.wait_for("!!document.querySelector('#markdown-preview-output strong')", timeout=10)
+        self.page.evaluate("document.querySelector('#markdown-preview-output strong').id = 'sel-probe-strong'; true")
+        self.assertNotEqual(self.page.evaluate(f"{sel}(document.getElementById('markdown-preview-output'))"), "none")
+        self.assertNotEqual(self.page.evaluate(f"{sel}(document.getElementById('sel-probe-strong'))"), "none")
+        self.assertEqual(self.page.evaluate(f"{sel}(document.querySelector('.md-mode-btn'))"), "none")
+        self.page.settle(0.4)
+        expected = self.page.evaluate("document.getElementById('sel-probe-strong').textContent")
+        self.assertTrue(expected)
+        self.assertEqual(_drag_select(self.page, "#sel-probe-strong"), expected)
+
+        self.page.evaluate("switchTab('telegram')")
+        self.page.wait_for(f"{ACTIVE_PANE} === 'tab-telegram'", timeout=30)
+        self.page.wait_for("typeof tgOpenDialog === 'function'", timeout=10)
+        self.page.evaluate("tgOpenDialog('88'); true")
+        self.page.settle(0.5)
+        self.page.evaluate("eel._exposed_functions['on_telegram_message']({chat_id: '88', unread: 0, message: "
+                           "{id: 5, text: '복사할 문장', date: 1734400000, out: false}}); true")
+        self.page.wait_for("!!document.querySelector('#tg-messages .tg-msg[data-id=\"5\"]')", timeout=10)
+        self.assertNotEqual(self.page.evaluate(f"{sel}(document.querySelector('#tg-messages .tg-msg[data-id=\"5\"]'))"), "none")
+        self.assertEqual(self.page.evaluate(f"{sel}(document.querySelector('#tg-messages .tg-msg[data-id=\"5\"] .tg-msg-time'))"), "none")
+        # 실제 마우스 드래그로 선택된다(릴레이가 없어 설정 화면이 떠 있으므로 대화 화면을 보이게 한 뒤 확인)
+        self.page.evaluate("document.querySelectorAll('#tab-telegram .tg-view').forEach(v => v.classList.toggle('active', v.id === 'tg-view-chat')); true")
+        self.page.settle(0.3)
+        self.assertEqual(_drag_select(self.page, "#tg-messages .tg-msg[data-id=\"5\"]"), "복사할 문장")
+
     def test_threaded_bot_topics_flow(self):
         self.page.evaluate("switchTab('telegram')")
         self.page.wait_for(f"{ACTIVE_PANE} === 'tab-telegram'", timeout=30)
@@ -550,6 +585,18 @@ class TestTelegramModule(unittest.TestCase):
 
 
 # 스레드 흐름 테스트용 RPC 대역(contract v1.2 응답 형태)
+def _drag_select(page, selector):
+    """selector 첫 텍스트 노드 위를 실제 마우스(CDP Input)로 드래그하고 선택된 문자열을 돌려준다."""
+    box = page.evaluate("(() => { const el = document.querySelector('" + selector.replace("'", "\\'") + "'); "
+                        "const r = document.createRange(); r.selectNodeContents(el.firstChild); const b = r.getBoundingClientRect(); "
+                        "getSelection().removeAllRanges(); return [b.left, b.top, b.right, b.bottom]; })()")
+    y = (box[1] + box[3]) / 2
+    page.cdp.send("Input.dispatchMouseEvent", {"type": "mousePressed", "x": box[0] + 1, "y": y, "button": "left", "clickCount": 1})
+    page.cdp.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": box[2] - 1, "y": y, "button": "left"})
+    page.cdp.send("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": box[2] - 1, "y": y, "button": "left", "clickCount": 1})
+    return page.evaluate("getSelection().toString()")
+
+
 THREAD_STUBS = r"""(() => {
     window.__tgOrig2 = {};
     ['telegram_dialogs', 'telegram_topics', 'telegram_history', 'telegram_send', 'telegram_create_topic']
