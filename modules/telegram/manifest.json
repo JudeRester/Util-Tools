@@ -1,0 +1,41 @@
+{
+  "id": "telegram",
+  "label": "텔레그램",
+  "icon": "✈️",
+  "description": "SSH 터널 경유 릴레이로 봇 1:1 대화를 확인/전송.",
+  "group": "workspace",
+  "core": false,
+  "default_enabled": false,
+  "order": 220,
+  "depends": [],
+  "optional_depends": [],
+  "backend": {
+    "services": [
+      "services.telegram_service"
+    ]
+  },
+  "frontend": {
+    "tab": "telegram",
+    "scripts": [
+      "telegram.js"
+    ],
+    "panel": "modules/telegram/panel.html",
+    "modals": "modules/telegram/modals.html",
+    "events": [
+      "on_telegram_message",
+      "on_telegram_dialog_update",
+      "on_telegram_ws_state",
+      "on_telegram_media_progress",
+      "on_telegram_media_done",
+      "on_telegram_topic_update"
+    ],
+    "nav": {
+      "title": "텔레그램",
+      "desc": "봇 1:1 메시지 확인 & 전송",
+      "trigger_label": "텔레그램"
+    }
+  },
+  "widget_tab": null,
+  "packages": [],
+  "backup": []
+}

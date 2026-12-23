@@ -1,0 +1,44 @@
+<!-- 텔레그램 로그아웃 확인 모달 -->
+<div id="tg-logout-modal" class="modal-overlay">
+  <div class="modal-card" style="max-width: 420px; width: 92%;">
+    <div class="modal-header">
+      <h3>로그아웃</h3>
+      <button class="modal-close-btn" onclick="tgCloseLogoutModal()">&times;</button>
+    </div>
+    <div class="modal-body">
+      <p style="margin: 0; line-height: 1.6;">
+        릴레이(VM)의 텔레그램 세션을 로그아웃합니다. 다시 사용하려면 전화번호 인증을 처음부터 다시 해야 합니다.
+      </p>
+      <div id="tg-logout-msg" class="tg-inline-msg" style="margin-top: 10px;"></div>
+    </div>
+    <div class="modal-footer" style="display: flex; gap: 8px; justify-content: flex-end; padding: 14px 20px;">
+      <button class="btn btn-secondary" onclick="tgCloseLogoutModal()">취소</button>
+      <button class="btn btn-danger" onclick="tgLogoutConfirm()">로그아웃</button>
+    </div>
+  </div>
+</div>
+
+<!-- 텔레그램 새 스레드 모달 (contract v1.2) -->
+<div id="tg-topic-modal" class="modal-overlay">
+  <div class="modal-card" style="max-width: 480px; width: 92%;">
+    <div class="modal-header">
+      <h3>새 스레드</h3>
+      <button class="modal-close-btn" onclick="tgCloseTopicModal()">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label" for="tg-topic-title">제목 (선택)</label>
+        <input type="text" id="tg-topic-title" class="form-input" maxlength="128" autocomplete="off" placeholder="비워 두면 첫 메시지 앞부분으로 정합니다">
+      </div>
+      <div class="form-group" style="margin-top: 10px;">
+        <label class="form-label" for="tg-topic-text">첫 메시지</label>
+        <textarea id="tg-topic-text" class="form-textarea" rows="4" placeholder="새 스레드에 보낼 첫 메시지"></textarea>
+      </div>
+      <div id="tg-topic-msg" class="tg-inline-msg" style="margin-top: 8px; font-size: 13px;"></div>
+    </div>
+    <div class="modal-footer" style="display: flex; gap: 8px; justify-content: flex-end; padding: 14px 20px;">
+      <button class="btn btn-secondary" onclick="tgCloseTopicModal()">취소</button>
+      <button id="tg-topic-create-btn" class="btn btn-primary" onclick="tgCreateTopicConfirm()">만들고 보내기</button>
+    </div>
+  </div>
+</div>

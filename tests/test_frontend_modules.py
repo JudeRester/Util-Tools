@@ -45,7 +45,7 @@ class TestLazyLoading(unittest.TestCase):
         info = self.page.evaluate("eel.get_modules()().then(r => ({status: r.status, count: r.data.length, "
                                   "diff: r.data.find(m => m.id === 'diff')}))")
         self.assertEqual(info["status"], "success")
-        self.assertEqual(info["count"], 22)
+        self.assertEqual(info["count"], 23)
         self.assertEqual(info["diff"]["state"], "enabled")
         self.assertEqual(info["diff"]["frontend"]["panel"], "modules/diff/panel.html")
 
@@ -351,6 +351,232 @@ def _push(page, name, *args):
 
 
 @unittest.skipUnless(find_browser(), "Chrome/Edge 가 없다")
+class TestTelegramModule(unittest.TestCase):
+    """옵트인 모듈(telegram): 활성화하면 탭/패널/모달/스크립트가 오류 없이 마운트된다."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls._harness = FrontendHarness(
+            modules={"telegram": True},
+            app_settings={"active_tab_id": "system"})
+        cls.page = cls._harness.__enter__()
+        cls.page.open()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._harness.__exit__(None, None, None)
+
+    def test_disabled_by_default_but_enabled_here(self):
+        self.assertTrue(self.page.evaluate("AppModules.isTabEnabled('telegram')"))
+
+    def test_opening_tab_mounts_panel_modal_and_runs_init_without_console_errors(self):
+        self.page.mark()
+        self.page.evaluate("switchTab('telegram')")
+        self.page.wait_for(f"{ACTIVE_PANE} === 'tab-telegram'", timeout=30)
+        self.page.wait_for("typeof initTelegramTab === 'function'", timeout=10)
+        self.page.settle(0.8)
+        self.assertTrue(self.page.evaluate("!!document.getElementById('tab-telegram')"))
+        self.assertTrue(self.page.evaluate("!!document.querySelector('#module-modals > #tg-logout-modal')"))
+        # 백엔드 릴레이가 없으므로 설정 뷰로 떨어지며, 그 과정에서 콘솔 오류가 없어야 한다
+        self.assertEqual(self.page.console_errors(since_mark=True), [])
+
+    def test_push_handlers_are_registered(self):
+        self.page.evaluate("switchTab('telegram')")
+        self.page.wait_for(f"{ACTIVE_PANE} === 'tab-telegram'", timeout=30)
+        for name in ("on_telegram_message", "on_telegram_dialog_update", "on_telegram_ws_state",
+                     "on_telegram_media_progress", "on_telegram_media_done", "on_telegram_topic_update"):
+            self.assertEqual(
+                self.page.evaluate(f"typeof (window.eel._exposed_functions['{name}'])"), "function", name)
+
+    def test_media_messages_render_cards_with_limits(self):
+        self.page.evaluate("switchTab('telegram')")
+        self.page.wait_for(f"{ACTIVE_PANE} === 'tab-telegram'", timeout=30)
+        self.page.wait_for("typeof tgOpenDialog === 'function'", timeout=10)
+        self.page.evaluate("tgOpenDialog('55'); true")
+        self.page.settle(0.8)
+        self.page.mark()
+        push = ("m => eel._exposed_functions['on_telegram_message']"
+                "({chat_id: '55', unread: 0, message: m})")
+        self.page.evaluate(f"""(() => {{ const p = {push};
+            p({{id: 1, text: '[사진] 풍경', date: 1734400000, out: false,
+                media: {{type: 'photo', downloadable: true, file_name: null, mime: 'image/jpeg', size: 2048, caption: '풍경'}}}});
+            p({{id: 2, text: '[문서]', date: 1734400001, out: false,
+                media: {{type: 'document', downloadable: true, file_name: '<b>보고서</b>.pdf', mime: 'application/pdf', size: 120345, caption: null}}}});
+            p({{id: 3, text: '[문서]', date: 1734400002, out: false,
+                media: {{type: 'document', downloadable: true, file_name: 'big.iso', mime: null, size: 60 * 1024 * 1024, caption: null}}}});
+            p({{id: 4, text: '[위치]', date: 1734400003, out: false,
+                media: {{type: 'location', downloadable: false, file_name: null, mime: null, size: null, caption: null}}}});
+            return true; }})()""")
+        card = "document.querySelector('#tg-messages .tg-media[data-msg=\"{}\"]')"
+        self.assertTrue(self.page.evaluate("!!" + card.format(1) + "?.querySelector('.tg-media-preview-btn')"))
+        self.assertTrue(self.page.evaluate("!!" + card.format(1) + "?.querySelector('.tg-media-save-btn')"))
+        self.assertIn("풍경", self.page.evaluate(card.format(1) + ".closest('.tg-msg').textContent"))
+        self.assertNotIn("[사진]", self.page.evaluate(card.format(1) + ".closest('.tg-msg').textContent"))
+        # 파일 이름은 텍스트로만(HTML 로 해석하지 않음), 문서에는 미리보기 버튼이 없다
+        self.assertEqual(self.page.evaluate(card.format(2) + ".querySelector('.tg-media-name').textContent"), "<b>보고서</b>.pdf")
+        self.assertFalse(self.page.evaluate("!!" + card.format(2) + ".querySelector('b')"))
+        self.assertFalse(self.page.evaluate("!!" + card.format(2) + ".querySelector('.tg-media-preview-btn')"))
+        # 한도(기본 50 MB) 초과: 버튼 없이 안내만
+        self.assertFalse(self.page.evaluate("!!" + card.format(3) + ".querySelector('button')"))
+        self.assertIn("50 MB", self.page.evaluate(card.format(3) + ".querySelector('.tg-media-note').textContent"))
+        # 받을 수 없는 미디어(위치): 버튼 없음
+        self.assertFalse(self.page.evaluate("!!" + card.format(4) + ".querySelector('button')"))
+        self.assertEqual(self.page.console_errors(since_mark=True), [])
+
+    def test_preview_and_save_flows(self):
+        self.page.evaluate("switchTab('telegram')")
+        self.page.wait_for(f"{ACTIVE_PANE} === 'tab-telegram'", timeout=30)
+        self.page.wait_for("typeof tgOpenDialog === 'function'", timeout=10)
+        self.page.evaluate("tgOpenDialog('66'); true")
+        self.page.settle(0.8)
+        self.page.mark()
+        # RPC 대역: 미리보기는 1x1 PNG, 저장은 시작 응답 후 완료 이벤트
+        self.page.evaluate("""(() => {
+            window.__tgOrig = {p: eel.telegram_media_preview, d: eel.telegram_media_download};
+            const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+            eel.telegram_media_preview = () => () => Promise.resolve({ok: true, data_url: png, mime: 'image/png', size: 68});
+            eel.telegram_media_download = () => () => Promise.resolve({ok: true, status: 'started', download_id: 'dlX', path: 'C:\\\\t\\\\a.jpg'});
+            eel._exposed_functions['on_telegram_message']({chat_id: '66', unread: 0, message:
+                {id: 9, text: '[사진]', date: 1734400000, out: false,
+                 media: {type: 'photo', downloadable: true, file_name: null, mime: 'image/jpeg', size: 68, caption: null}}});
+            return true; })()""")
+        card = "document.querySelector('#tg-messages .tg-media[data-msg=\"9\"]')"
+        try:
+            self.page.evaluate(card + ".querySelector('.tg-media-preview-btn').click(); true")
+            self.page.wait_for("!!" + card + ".querySelector('.tg-media-preview img')", timeout=10)
+            self.assertFalse(self.page.evaluate("!!" + card + ".querySelector('.tg-media-preview-btn')"))
+
+            self.page.evaluate(card + ".querySelector('.tg-media-save-btn').click(); true")
+            self.page.wait_for(card + ".querySelector('.tg-media-status').textContent.includes('받는 중')", timeout=10)
+            self.page.evaluate("eel._exposed_functions['on_telegram_media_progress']({download_id: 'dlX', received: 34, total: 68}); true")
+            self.assertIn("50%", self.page.evaluate(card + ".querySelector('.tg-media-status').textContent"))
+            self.page.evaluate("eel._exposed_functions['on_telegram_media_done']({download_id: 'dlX', ok: true, path: 'C:\\\\t\\\\a.jpg', size: 68}); true")
+            self.page.wait_for("!!" + card + ".querySelector('.tg-media-reveal-btn')", timeout=10)
+            self.assertIn("저장했습니다", self.page.evaluate(card + ".querySelector('.tg-media-status').textContent"))
+            self.assertEqual(self.page.console_errors(since_mark=True), [])
+        finally:
+            self.page.evaluate("eel.telegram_media_preview = __tgOrig.p; eel.telegram_media_download = __tgOrig.d; true")
+
+    def test_threaded_bot_topics_flow(self):
+        self.page.evaluate("switchTab('telegram')")
+        self.page.wait_for(f"{ACTIVE_PANE} === 'tab-telegram'", timeout=30)
+        self.page.wait_for("typeof tgOpenTopic === 'function'", timeout=10)
+        self.page.mark()
+        self.page.evaluate(THREAD_STUBS)
+        ev = self.page.evaluate
+        wait = self.page.wait_for
+        try:
+            ev("tgRefreshDialogs(); true")
+            wait("!!document.querySelector('#tg-dialogs .tg-dialog[data-chat=\"77\"] .tg-thread-tag')")
+
+            # 1) 스레드 봇을 열면 토픽 목록: 고정 먼저, 토픽별 안 읽은 수, 새 스레드 버튼, 입력은 "새 스레드로 보냄"
+            ev("tgOpenDialog('77'); true")
+            wait("document.querySelectorAll('#tg-messages .tg-topic').length === 3")
+            self.assertEqual(ev(TOPIC_ORDER), [120, 130, 1])
+            self.assertEqual(ev("document.querySelector('.tg-topic[data-topic=\"120\"] .tg-badge').textContent"), "2")
+            self.assertTrue(ev("!!document.querySelector('#tg-conv-head .tg-topic-new')"))
+            self.assertFalse(ev("document.getElementById('tg-compose-input').disabled"))
+            self.assertIn("새 스레드", ev("document.getElementById('tg-compose-input').placeholder"))
+
+            # 2) 열리지 않은 토픽에 온 푸시: 그 토픽 안 읽은 수만 오르고 순서가 바뀐다
+            ev(PUSH % ("77", 130, 1, 601, "닫힌 쪽 새 소식", 1734400600, "false", 130))
+            wait("document.querySelector('.tg-topic[data-topic=\"130\"] .tg-badge')?.textContent === '1'")
+            self.assertEqual(ev(TOPIC_ORDER), [120, 130, 1])
+
+            # 3) 토픽 열기: 그 토픽 history, 보내기는 topic_id 로, 같은 토픽 푸시는 바로 붙는다
+            ev("tgOpenTopic(120); true")
+            wait("!!Array.from(document.querySelectorAll('#tg-messages .tg-msg')).find(m => m.textContent.includes('토픽 120 메시지'))")
+            self.assertIn(["history", "77", 120], ev("__calls"))
+            self.assertTrue(ev("!!document.querySelector('#tg-conv-head .tg-topic-back')"))
+            ev("document.getElementById('tg-compose-input').value = '토픽에 답장'; tgSendAction(); true")
+            wait("__calls.some(c => c[0] === 'send')")
+            self.assertIn(["send", "77", "토픽에 답장", 120], ev("__calls"))
+            wait("Array.from(document.querySelectorAll('#tg-messages .tg-msg.out')).some(m => m.textContent.includes('토픽에 답장'))")
+            before = ev("document.querySelectorAll('#tg-messages .tg-msg').length")
+            ev(PUSH % ("77", 120, 0, 602, "바로 붙는 푸시", 1734400700, "false", 120))
+            wait(f"document.querySelectorAll('#tg-messages .tg-msg').length === {before + 1}")
+
+            # 4) 닫힌 토픽은 입력을 막고, topic_update 로 다시 열리면 풀린다. 열린 토픽이 삭제되면 목록으로
+            ev("tgOpenTopic(130); true")
+            wait("document.getElementById('tg-compose-input').disabled === true")
+            self.assertIn("닫힌", ev("document.getElementById('tg-compose-input').placeholder"))
+            ev("eel._exposed_functions['on_telegram_topic_update']({chat_id: '77', deleted: false, "
+               "topic: {topic_id: 130, title: '닫힌 작업', general: false, closed: false, pinned: false, unread: 0, "
+               "icon_emoji: '📝', icon_color: 0, last_message: null}}); true")
+            wait("document.getElementById('tg-compose-input').disabled === false")
+            ev("eel._exposed_functions['on_telegram_topic_update']({chat_id: '77', deleted: true, topic: {topic_id: 130}}); true")
+            wait("document.querySelectorAll('#tg-messages .tg-topic').length === 2")
+            self.assertEqual(ev(TOPIC_ORDER), [120, 1])
+
+            # 5) 목록에서 보낸 메시지는 새 스레드가 되고, 그 스레드를 연다. 제목은 첫 메시지 앞부분으로 채운다
+            ev("document.getElementById('tg-compose-input').value = '새 스레드 첫 글\\n둘째 줄'; tgSendAction(); true")
+            wait("__calls.some(c => c[0] === 'history' && c[2] === 140)")
+            self.assertIn(["create", "77", "새 스레드 첫 글\n둘째 줄", "새 스레드 첫 글"], ev("__calls"))
+            long_text = "가" * 50
+            ev(f"tgBackToTopics(); document.getElementById('tg-compose-input').value = '{long_text}'; tgSendAction(); true")
+            wait("__calls.some(c => c[0] === 'history' && c[2] === 141)")
+            self.assertIn(["create", "77", long_text, "가" * 40 + "…"], ev("__calls"))
+
+            # 6) 새 스레드 모달: 제목과 첫 메시지
+            ev("tgOpenTopicModal(); document.getElementById('tg-topic-title').value = '모달 제목'; "
+               "document.getElementById('tg-topic-text').value = '모달 첫 글'; tgCreateTopicConfirm(); true")
+            wait("__calls.some(c => c[0] === 'create' && c[3] === '모달 제목')")
+            wait("!document.getElementById('tg-topic-modal').classList.contains('show')")
+
+            # 7) 사용자 생성을 막은 봇: 새 스레드 버튼 없음, 목록에서는 입력 불가, General 에서는 그 토픽으로 보낸다
+            ev("tgOpenDialog('78'); true")
+            wait("document.querySelectorAll('#tg-messages .tg-topic').length === 1")
+            self.assertFalse(ev("!!document.querySelector('#tg-conv-head .tg-topic-new')"))
+            self.assertTrue(ev("document.getElementById('tg-compose-input').disabled"))
+            ev("tgOpenTopic(1); true")
+            wait("document.getElementById('tg-compose-input').disabled === false")
+            ev("document.getElementById('tg-compose-input').value = '일반 글'; tgSendAction(); true")
+            wait("__calls.some(c => c[0] === 'send' && c[1] === '78')")
+            self.assertIn(["send", "78", "일반 글", 1], ev("__calls"))
+            self.assertEqual(self.page.console_errors(since_mark=True), [])
+        finally:
+            ev("Object.keys(__tgOrig2).forEach(n => { eel[n] = __tgOrig2[n]; }); true")
+
+
+# 스레드 흐름 테스트용 RPC 대역(contract v1.2 응답 형태)
+THREAD_STUBS = r"""(() => {
+    window.__tgOrig2 = {};
+    ['telegram_dialogs', 'telegram_topics', 'telegram_history', 'telegram_send', 'telegram_create_topic']
+        .forEach(n => { __tgOrig2[n] = eel[n]; });
+    window.__calls = [];
+    const topic = (id, title, extra) => Object.assign({topic_id: id, title, general: false, closed: false, pinned: false,
+        unread: 0, icon_emoji: null, icon_color: 0, last_message: null}, extra || {});
+    const lm = (id, text, date, tid) => ({id, text, date, out: false, topic_id: tid});
+    const dialogs = [
+        {chat_id: '77', title: 'Thread Bot', username: 'tbot', unread: 3, last_message: null, threaded: true, can_create_topics: true},
+        {chat_id: '78', title: 'Locked Bot', username: 'lbot', unread: 0, last_message: null, threaded: true, can_create_topics: false},
+    ];
+    const topics = {
+        '77': [topic(120, '번역', {pinned: true, unread: 2, icon_color: 7322096, last_message: lm(461, '최근', 1734400300, 120)}),
+               topic(130, '닫힌 작업', {closed: true, icon_emoji: '📝', last_message: lm(300, 'old', 1734300000, 130)}),
+               topic(1, 'General', {general: true})],
+        '78': [topic(1, 'General', {general: true})],
+    };
+    let nextId = 140;
+    eel.telegram_dialogs = () => () => Promise.resolve({ok: true, dialogs: JSON.parse(JSON.stringify(dialogs))});
+    eel.telegram_topics = (chat) => () => { __calls.push(['topics', chat]);
+        return Promise.resolve({ok: true, chat_id: chat, topics: JSON.parse(JSON.stringify(topics[chat])), next_offset: null}); };
+    eel.telegram_history = (chat, limit, before, tid) => () => { __calls.push(['history', chat, tid]);
+        return Promise.resolve({ok: true, chat_id: chat, topic_id: tid,
+            messages: [{id: 461, text: '토픽 ' + tid + ' 메시지', date: 1734400300, out: false, topic_id: tid}]}); };
+    eel.telegram_send = (chat, text, tid) => () => { __calls.push(['send', chat, text, tid]);
+        return Promise.resolve({ok: true, message: {id: 500 + __calls.length, text, date: 1734400400, out: true, topic_id: tid}}); };
+    eel.telegram_create_topic = (chat, text, title) => () => { __calls.push(['create', chat, text, title]);
+        const t = topic(nextId++, title || '새 스레드');
+        topics[chat].unshift(t);
+        return Promise.resolve({ok: true, topic: t, message: {id: 700, text, date: 1734400500, out: true, topic_id: t.topic_id}}); };
+    return true;
+})()"""
+TOPIC_ORDER = "Array.from(document.querySelectorAll('#tg-messages .tg-topic')).map(e => Number(e.dataset.topic))"
+PUSH = ("eel._exposed_functions['on_telegram_message']({chat_id: '%s', unread: 5, topic_id: %d, topic_unread: %d, "
+        "message: {id: %d, text: '%s', date: %d, out: %s, topic_id: %d}}); true")
+
+
 class TestEveryModuleIsLazy(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

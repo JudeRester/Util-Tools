@@ -10,7 +10,7 @@ core/dialogs.py - 파일 열기/저장, 폴더 선택 대화상자 단일 API
 대화상자가 닫힐 때까지 기다린다. 앞에 보이도록 화면 밖이 아닌 위치에 투명한 TopMost 소유자 창을 둔다(이전 tkinter 백엔드와 같은 방식).
 한 번에 하나만 연다(동시에 요청되면 앞의 대화상자가 닫힌 뒤 연다).
 
-API (호출 23곳과 같은 인자):
+API (호출 24곳과 같은 인자):
     open_file(title, filetypes, initialdir)                      -> str          취소 시 ""
     open_files(title, filetypes, initialdir)                     -> tuple[str]   취소 시 ()
     save_file(title, initialfile, defaultextension, filetypes, initialdir) -> str 취소 시 ""

@@ -144,7 +144,7 @@ class TestConversion(unittest.TestCase):
         self.assertEqual(dialogs.to_filter([("empty", "")]), "")
 
     def test_every_call_site_filter_converts(self):
-        """서비스 23곳의 filetypes 리터럴을 모두 변환해 본다(형식이 바뀌면 여기서 잡힌다)."""
+        """서비스 24곳의 filetypes 리터럴을 모두 변환해 본다(형식이 바뀌면 여기서 잡힌다)."""
         count = 0
         for path in glob.glob(_os.path.join(ROOT_DIR, "services", "*.py")):
             with open(path, encoding="utf-8-sig") as f:
@@ -164,7 +164,7 @@ class TestConversion(unittest.TestCase):
                     text = dialogs.to_filter(value)
                     self.assertTrue(text, f"{path}:{node.lineno}")
                     self.assertEqual(len(text.split("|")) % 2, 0)
-        self.assertEqual(count, 23)
+        self.assertEqual(count, 24)
 
     def test_extension_and_directory_helpers(self):
         self.assertEqual(dialogs.normalize_ext(".json"), "json")
