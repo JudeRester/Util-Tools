@@ -23,6 +23,13 @@
     user-select: none;
 }
 
+/* 읽는 영역은 텍스트 선택(드래그해서 복사)을 허용한다. 위 전역 규칙이 모든 요소에 걸리므로 자손까지 함께 푼다. */
+.markdown-preview-output,
+.markdown-preview-output * {
+    user-select: text;
+    -webkit-user-select: text;
+}
+
 body {
     background-color: var(--bg-primary);
     color: var(--text-primary);

@@ -71,6 +71,11 @@
     #tab-telegram .tg-msg.out { align-self: flex-end; background: var(--accent-color); color: #fff;
       border-bottom-right-radius: 4px; }
     #tab-telegram .tg-msg-time { display: block; font-size: 11px; opacity: 0.6; margin-top: 3px; }
+    /* 메시지 본문은 드래그해서 복사할 수 있게 한다(style.css 의 전역 user-select: none 예외). 버튼·시각은 제외 */
+    #tab-telegram .tg-msg, #tab-telegram .tg-msg * { user-select: text; -webkit-user-select: text; cursor: auto; }
+    #tab-telegram .tg-msg button, #tab-telegram .tg-msg-time, #tab-telegram .tg-msg-btn,
+    #tab-telegram .tg-media-icon { user-select: none; -webkit-user-select: none; }
+    #tab-telegram .tg-msg button { cursor: pointer; }
     #tab-telegram .tg-msg-buttons { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
     #tab-telegram .tg-msg-btn { font-size: 12px; padding: 3px 9px; border-radius: 6px;
       border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-secondary); }
