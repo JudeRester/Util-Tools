@@ -457,16 +457,20 @@ class TestTelegramModule(unittest.TestCase):
         finally:
             self.page.evaluate("eel.telegram_media_preview = __tgOrig.p; eel.telegram_media_download = __tgOrig.d; true")
 
-    def test_reading_areas_allow_text_selection(self):
-        """전역 user-select: none 의 예외: Markdown 미리보기와 텔레그램 메시지 본문은 드래그 선택이 된다."""
+    def test_text_selection_policy(self):
+        """기본은 선택 가능, 조작 요소(버튼, 탭, 클릭 항목, 툴바)는 선택 안 됨. Markdown 미리보기와 텔레그램 본문은 드래그로 선택된다."""
         sel = "(el => el && getComputedStyle(el).userSelect)"
+        # 조작 요소
+        for q in (".tab-btn", "#tab-btn-wrapper .tab-btn .tab-label", "button", "nav"):
+            self.assertEqual(self.page.evaluate(f"{sel}(document.querySelector('{q}'))"), "none", q)
+        self.assertEqual(_drag_select(self.page, "#tab-btn-wrapper .tab-btn .tab-label"), "")
         self.page.evaluate("switchTab('markdown')")
         self.page.wait_for(f"{ACTIVE_PANE} === 'tab-markdown'", timeout=30)
         self.page.evaluate("(() => { document.getElementById('markdown-editor-input').value = '**굵게** 본문'; renderMarkdown(); return true; })()")
         self.page.wait_for("!!document.querySelector('#markdown-preview-output strong')", timeout=10)
         self.page.evaluate("document.querySelector('#markdown-preview-output strong').id = 'sel-probe-strong'; true")
-        self.assertEqual(self.page.evaluate(f"{sel}(document.getElementById('markdown-preview-output'))"), "text")
-        self.assertEqual(self.page.evaluate(f"{sel}(document.getElementById('sel-probe-strong'))"), "text")
+        self.assertNotEqual(self.page.evaluate(f"{sel}(document.getElementById('markdown-preview-output'))"), "none")
+        self.assertNotEqual(self.page.evaluate(f"{sel}(document.getElementById('sel-probe-strong'))"), "none")
         self.assertEqual(self.page.evaluate(f"{sel}(document.querySelector('.md-mode-btn'))"), "none")
         self.page.settle(0.4)
         expected = self.page.evaluate("document.getElementById('sel-probe-strong').textContent")
@@ -481,7 +485,7 @@ class TestTelegramModule(unittest.TestCase):
         self.page.evaluate("eel._exposed_functions['on_telegram_message']({chat_id: '88', unread: 0, message: "
                            "{id: 5, text: '복사할 문장', date: 1734400000, out: false}}); true")
         self.page.wait_for("!!document.querySelector('#tg-messages .tg-msg[data-id=\"5\"]')", timeout=10)
-        self.assertEqual(self.page.evaluate(f"{sel}(document.querySelector('#tg-messages .tg-msg[data-id=\"5\"]'))"), "text")
+        self.assertNotEqual(self.page.evaluate(f"{sel}(document.querySelector('#tg-messages .tg-msg[data-id=\"5\"]'))"), "none")
         self.assertEqual(self.page.evaluate(f"{sel}(document.querySelector('#tg-messages .tg-msg[data-id=\"5\"] .tg-msg-time'))"), "none")
         # 실제 마우스 드래그로 선택된다(릴레이가 없어 설정 화면이 떠 있으므로 대화 화면을 보이게 한 뒤 확인)
         self.page.evaluate("document.querySelectorAll('#tab-telegram .tg-view').forEach(v => v.classList.toggle('active', v.id === 'tg-view-chat')); true")

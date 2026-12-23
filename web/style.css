@@ -20,14 +20,19 @@
     padding: 0;
     box-sizing: border-box;
     font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
-    user-select: none;
 }
 
-/* 읽는 영역은 텍스트 선택(드래그해서 복사)을 허용한다. 위 전역 규칙이 모든 요소에 걸리므로 자손까지 함께 푼다. */
-.markdown-preview-output,
-.markdown-preview-output * {
-    user-select: text;
-    -webkit-user-select: text;
+/* 텍스트 선택 정책: 기본은 선택 가능(웹 기본값). 조작 요소만 막아 클릭·더블클릭·드래그 때 글자가 선택되지 않게 한다.
+   user-select 는 auto 일 때 부모가 none 이면 none 으로 계산되므로, 아래 요소의 자손(아이콘, 라벨 span)도 함께 막힌다.
+   읽는 영역 안의 조작 요소(복사 버튼 등)도 이 규칙으로 막힌다. 드래그 중 전체 차단은 각 모듈 JS 가 body 에 건다.
+   모듈별 개별 규칙(.drag-handle, .col-resize-handle 등)은 그대로 둔다. */
+button, select, label, summary, nav, img, svg,
+[role="button"], [onclick], [draggable="true"],
+.tab-btn, .tab-dropdown-item, .modal-header, .modal-close-btn,
+[class*="toolbar"], [class*="-btn"], [class*="subtab"], [class*="resizer"], [class*="splitter"],
+[class*="handle"], [class*="chip"], [class*="tab-icon"], [class*="item-icon"] {
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 body {
