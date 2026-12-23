@@ -533,6 +533,17 @@ class TestTelegramModule(unittest.TestCase):
             ev("document.getElementById('tg-compose-input').value = '일반 글'; tgSendAction(); true")
             wait("__calls.some(c => c[0] === 'send' && c[1] === '78')")
             self.assertIn(["send", "78", "일반 글", 1], ev("__calls"))
+
+            # 8) General 이 없는 봇: 목록은 있는 토픽만, 목록에서 보낸 글은 새 스레드, 토픽을 열면 그 토픽으로 보낸다
+            ev("tgOpenDialog('79'); true")
+            wait("document.querySelectorAll('#tg-messages .tg-topic').length === 2")
+            self.assertEqual(ev(TOPIC_ORDER), [210, 220])
+            self.assertIn("새 스레드", ev("document.getElementById('tg-compose-input').placeholder"))
+            ev("tgOpenTopic(220); true")
+            wait("document.getElementById('tg-compose-input').disabled === false")
+            ev("document.getElementById('tg-compose-input').value = 'B 에 답장'; tgSendAction(); true")
+            wait("__calls.some(c => c[0] === 'send' && c[1] === '79')")
+            self.assertIn(["send", "79", "B 에 답장", 220], ev("__calls"))
             self.assertEqual(self.page.console_errors(since_mark=True), [])
         finally:
             ev("Object.keys(__tgOrig2).forEach(n => { eel[n] = __tgOrig2[n]; }); true")
@@ -550,12 +561,15 @@ THREAD_STUBS = r"""(() => {
     const dialogs = [
         {chat_id: '77', title: 'Thread Bot', username: 'tbot', unread: 3, last_message: null, threaded: true, can_create_topics: true},
         {chat_id: '78', title: 'Locked Bot', username: 'lbot', unread: 0, last_message: null, threaded: true, can_create_topics: false},
+        {chat_id: '79', title: 'No General Bot', username: 'ngbot', unread: 0, last_message: null, threaded: true, can_create_topics: true},
     ];
     const topics = {
         '77': [topic(120, '번역', {pinned: true, unread: 2, icon_color: 7322096, last_message: lm(461, '최근', 1734400300, 120)}),
                topic(130, '닫힌 작업', {closed: true, icon_emoji: '📝', last_message: lm(300, 'old', 1734300000, 130)}),
                topic(1, 'General', {general: true})],
         '78': [topic(1, 'General', {general: true})],
+        // General 이 삭제되어 목록에 없는 봇(실제 서버 상태, ForumTopicDeleted(id=1))
+        '79': [topic(210, '작업 A', {last_message: lm(800, 'a', 1734400800, 210)}), topic(220, '작업 B')],
     };
     let nextId = 140;
     eel.telegram_dialogs = () => () => Promise.resolve({ok: true, dialogs: JSON.parse(JSON.stringify(dialogs))});
